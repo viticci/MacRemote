@@ -185,6 +185,16 @@ refused request never asks for your approval.
 For ChatGPT, see [Connect ChatGPT](CHATGPT.md). It covers adding MacRemote as
 a custom MCP server, not plugin submission or publication.
 
+Muse, Meta's AI app at agent.meta.ai, is available only in some countries for
+now. It has no settings for adding a server: ask in a chat, for example
+"Connect to the MacRemote MCP server at `https://mac.example.com/mcp`", using
+your public address. The **Connect** button Muse then shows opens MacRemote's
+sign-in page in a pop-up window. Safari blocks that window without a message,
+so the button seems to do nothing. Allow pop-ups for agent.meta.ai
+(**Settings → Websites → Pop-up Windows** in Safari), then choose **Connect**
+again. Each try registers Muse again; sign out the extra entries under
+**Apps**.
+
 ### The icon an app shows for MacRemote
 
 Each app decides this on its own, and MacRemote cannot set it for them:
