@@ -447,11 +447,19 @@ struct LocalMCPScanner: Sendable {
             return try await probeHTTP(url: url, baseHeaders: baseHeaders)
         } catch LocalMCPScannerError.httpStatus(let status, let body) where status == 401 {
             // A server that publishes OAuth metadata is asking for a sign-in,
-            // not reporting a broken config. A stored sign-in that gets 401 is
-            // dead, so forget it and ask again.
+            // not reporting a broken config. A stored sign-in that gets 401
+            // follows the tool-call rule: one refresh and one more try, and
+            // it is forgotten only when it cannot be refreshed.
             if candidate.usesUpstreamOAuth {
-                oauth.forget(serverURL: url)
-                throw LocalMCPScannerError.signInRequired(candidate.displayName)
+                try await oauth.refreshRejectedSignIn(serverURL: url, serverName: candidate.displayName)
+                var retryHeaders = try await resolvedHeaders(for: candidate)
+                retryHeaders["Content-Type"] = "application/json"
+                retryHeaders["Accept"] = "application/json, text/event-stream"
+                do {
+                    return try await probeHTTP(url: url, baseHeaders: retryHeaders)
+                } catch LocalMCPScannerError.httpStatus(401, _) {
+                    throw LocalMCPScannerError.signInRequired(candidate.displayName)
+                }
             }
             if await oauth.supportsSignIn(serverURL: url) {
                 throw LocalMCPScannerError.signInRequired(candidate.displayName)
@@ -869,7 +877,23 @@ struct LocalMCPScanner: Sendable {
         if includeRuntimeSources {
             candidates.append(contentsOf: await scanClaudeRuntimeMCPServers())
         }
-        return candidates
+        return candidates.map(withStoredSignIn)
+    }
+
+    /// A server MacRemote signed in to keeps that sign-in on every scan. No
+    /// config file records it (D62), so without this a rescan or relaunch
+    /// checked the server without its token, reported Sign-in Required, and
+    /// gave it a runtime identity its imported tools no longer matched (#18).
+    /// A row that declares its own `Authorization` keeps it: two rows at one
+    /// address may sign in as different accounts.
+    private func withStoredSignIn(_ candidate: LocalMCPServerCandidate) -> LocalMCPServerCandidate {
+        guard candidate.transport == .http,
+              !candidate.headers.contains(where: { $0.name.caseInsensitiveCompare("Authorization") == .orderedSame }),
+              let url = candidate.url,
+              oauth.isSignedIn(serverURL: url) else {
+            return candidate
+        }
+        return candidate.signedInWithMacRemote()
     }
 
     private func scanFileTarget(at path: URL) -> [LocalMCPServerCandidate] {

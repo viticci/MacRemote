@@ -456,6 +456,16 @@ struct FirstPartyCatalogFollowsInstallTests {
         #expect(model.tool(id: search.id)?.mcpStdioBridge?.serverName == "MusicCTL")
         #expect(model.isToolIDExposed(search.id))
 
+        // Tools and the sidebar badge still show PhotoCTL as not imported.
+        var photoRow = try #require(
+            await fixture.scanner().scan(probe: false, includeRuntimeSources: false)
+                .first { $0.id == "first_party.photoctl" }
+        )
+        #expect(ImportedMCPFamilies(tools: model.tools).family(of: photoRow) == nil)
+        photoRow.isNewSinceLastScan = true
+        model.localMCPScanState = .loaded([photoRow], Date())
+        #expect(model.newUnimportedMCPCandidateCount == 1)
+
         // The owner adds PhotoCTL: it gets its own tools, and MusicCTL keeps its.
         model.importFirstPartyMCPProvider(FirstPartyMCPProviderCatalog.photoCTL, intent: .add)
         await fixture.waitForImports(model)

@@ -560,10 +560,34 @@ struct MCPUpstreamOAuthClient: Sendable {
         return refreshed.accessToken
     }
 
+    /// True when MacRemote holds its own sign-in for this server.
+    func isSignedIn(serverURL: String) -> Bool {
+        store.isSignedIn(serverURL)
+    }
+
     /// Drops a stored sign-in without contacting the server (a 401 already
     /// proved it is dead). The Tools page then offers Sign In again.
     func forget(serverURL: String) {
         store.remove(for: serverURL)
+    }
+
+    /// The server refused the stored sign-in: one refresh attempt, shared by
+    /// tool calls and scans. Returns when a fresh token is stored, so the
+    /// caller tries once more. The sign-in is forgotten, so the Tools page
+    /// asks for a new one instead of every call failing with a bare 401,
+    /// only when a refresh cannot work later either: there is no refresh
+    /// token, or the server refused it. A refresh that failed because the
+    /// network or the server did throws and leaves the sign-in alone.
+    func refreshRejectedSignIn(serverURL: String, serverName: String) async throws {
+        do {
+            if try await refresh(serverURL: serverURL) != nil {
+                return
+            }
+        } catch MCPUpstreamOAuthError.tokenExchangeFailed, MCPUpstreamOAuthError.insecureEndpoint {
+            // Fall through: this sign-in cannot be refreshed.
+        }
+        forget(serverURL: serverURL)
+        throw MCPUpstreamOAuthError.signInRequired(serverName: serverName)
     }
 
     /// Revokes the token when the server offers revocation, then forgets it.

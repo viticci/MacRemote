@@ -9,6 +9,9 @@ import Testing
 @Suite(.serialized)
 struct MCPUpstreamOAuthTests {
     private static let serverURL = "https://oauth-mcp.test/mcp"
+    /// A server added by address must be on this Mac; the mock answers here too.
+    fileprivate static let loopbackPort = 39725
+    private static let loopbackURL = "http://127.0.0.1:\(loopbackPort)/mcp"
 
     @Test func signsInThroughDiscoveryRegistrationPKCEAndTheLoopbackReply() async throws {
         let session = OAuthMock.session()
@@ -436,6 +439,101 @@ struct MCPUpstreamOAuthTests {
         #expect(signedIn.bridgeIdentity == candidate.bridgeIdentity)
     }
 
+    /// MacRemote's sign-in lives in the Keychain, never in a config file. A
+    /// rescan must still use it and keep the server's identity, so the Tools
+    /// page shows one imported server instead of a second one that asks for
+    /// a sign-in. After Sign Out it asks for one on that same server (#18).
+    @Test func aRescanKeepsTheSignInAndListsTheImportedServerOnce() async throws {
+        let home = FileManager.default.temporaryDirectory
+            .appendingPathComponent("upstream-oauth-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        try AddedMCPServers(homeDirectory: home).add(name: "Mock", server: .address(Self.loopbackURL))
+
+        let session = OAuthMock.session()
+        OAuthMock.install(responder: Self.signedInMCPResponder(acceptedToken: "token-1"))
+        let store = MCPUpstreamOAuthStore(keychain: InMemoryKeychainSecretStore())
+        let scanner = LocalMCPScanner(
+            homeDirectory: home,
+            urlSession: session,
+            executablePath: { _ in nil },
+            oauthStore: store
+        )
+        func scanMock() async throws -> LocalMCPServerCandidate {
+            let candidates = await scanner.scan(includeRuntimeSources: false)
+            return try #require(candidates.first { $0.url == Self.loopbackURL })
+        }
+
+        let beforeSignIn = try await scanMock()
+        #expect(beforeSignIn.needsSignIn)
+
+        // Sign In… stores the token, then Import saves the signed-in server.
+        try store.save(Self.credential(token: "token-1"), for: Self.loopbackURL)
+        let signedIn = beforeSignIn.signedInWithMacRemote()
+        let imported = ImportedMCPFamilies(tools: [Self.tool(importedFrom: signedIn)])
+
+        let rescanned = try await scanMock()
+        #expect(rescanned.usesUpstreamOAuth)
+        #expect(!rescanned.needsSignIn)
+        #expect(rescanned.probe?.tools.map(\.name) == ["ping"])
+        #expect(rescanned.persistedServerIdentity == signedIn.persistedServerIdentity)
+        #expect(imported.family(of: rescanned) == signedIn.persistedServerIdentity)
+
+        store.remove(for: Self.loopbackURL)
+        let signedOut = try await scanMock()
+        #expect(signedOut.needsSignIn)
+        #expect(imported.family(of: signedOut) == signedIn.persistedServerIdentity)
+    }
+
+    /// Two config rows at one address may sign in as different accounts. A
+    /// stored MacRemote sign-in for that address never replaces a row's own
+    /// `Authorization`, so the rows stay apart.
+    @Test func aRowsOwnAuthorizationOutranksAStoredSignIn() async throws {
+        let home = FileManager.default.temporaryDirectory
+            .appendingPathComponent("upstream-oauth-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".codex"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        try Data(#"{"mcpServers":{"personal":{"url":"\#(Self.loopbackURL)","bearer_token_env_var":"PERSONAL_MCP_TOKEN"}}}"#.utf8)
+            .write(to: home.appendingPathComponent(".mcp.json"))
+        try Data("[mcp_servers.work]\nurl = \"\(Self.loopbackURL)\"\nbearer_token_env_var = \"WORK_MCP_TOKEN\"\n".utf8)
+            .write(to: home.appendingPathComponent(".codex/config.toml"))
+        let store = MCPUpstreamOAuthStore(keychain: InMemoryKeychainSecretStore())
+        try store.save(Self.credential(token: "token-1"), for: Self.loopbackURL)
+        let scanner = LocalMCPScanner(
+            homeDirectory: home,
+            urlSession: OAuthMock.session(),
+            executablePath: { _ in nil },
+            oauthStore: store
+        )
+
+        let rows = await scanner.scan(probe: false, includeRuntimeSources: false)
+
+        #expect(rows.count == 2)
+        #expect(rows.filter(\.usesUpstreamOAuth).isEmpty)
+        #expect(Set(rows.flatMap(\.headers).compactMap { $0.valueSource?.environmentKey }) == ["PERSONAL_MCP_TOKEN", "WORK_MCP_TOKEN"])
+    }
+
+    /// A scan now sends the stored sign-in, so a token the server rejects
+    /// gets the tool-call rule: refresh it, never forget a sign-in that a
+    /// refresh can save.
+    @Test func aScanRefreshesARejectedSignInInsteadOfForgettingIt() async throws {
+        let session = OAuthMock.session()
+        OAuthMock.install(responder: Self.signedInMCPResponder(acceptedToken: "token-2"))
+        let store = MCPUpstreamOAuthStore(keychain: InMemoryKeychainSecretStore())
+        try store.save(Self.credential(token: "stale", refreshToken: "refresh-1"), for: Self.serverURL)
+        let scanner = LocalMCPScanner(
+            homeDirectory: FileManager.default.temporaryDirectory,
+            urlSession: session,
+            executablePath: { _ in nil },
+            oauthStore: store
+        )
+
+        let probe = try await scanner.probe(candidate: Self.candidate(headers: [.upstreamOAuthAuthorization]))
+
+        #expect(probe.tools.map(\.name) == ["ping"])
+        #expect(store.credential(for: Self.serverURL)?.accessToken == "token-2")
+    }
+
     @Test func aStaleExtensionTokenIsReplacedNotStacked() {
         let stale = MCPBridgeHeader(
             name: "Authorization",
@@ -589,6 +687,73 @@ struct MCPUpstreamOAuthTests {
         ]
         guard let callback = components.url else { return }
         _ = try? await URLSession(configuration: .ephemeral).data(from: callback)
+    }
+
+    /// A signed-in MCP server on either mock host: it publishes sign-in
+    /// metadata, accepts only `acceptedToken`, lists one tool, and refreshes
+    /// `refresh-1` into `token-2`.
+    private static func signedInMCPResponder(acceptedToken: String) -> OAuthMock.Responder {
+        { request in
+            switch (request.method, request.path) {
+            case ("GET", let path) where path.hasPrefix("/.well-known/oauth-protected-resource"):
+                return .json(#"{"resource":"http://127.0.0.1:39725","authorization_servers":["http://127.0.0.1:39725"]}"#)
+            case ("GET", "/.well-known/oauth-authorization-server"):
+                return .json(#"{"issuer":"http://127.0.0.1:39725","authorization_endpoint":"http://127.0.0.1:39725/authorize","token_endpoint":"http://127.0.0.1:39725/token","registration_endpoint":"http://127.0.0.1:39725/register","code_challenge_methods_supported":["S256"],"grant_types_supported":["authorization_code","refresh_token"]}"#)
+            case ("POST", "/token"):
+                let form = Self.form(request.body)
+                guard form["grant_type"] == "refresh_token", form["refresh_token"] == "refresh-1" else {
+                    return .json(#"{"error":"invalid_grant"}"#, statusCode: 400)
+                }
+                return .json(#"{"access_token":"token-2","token_type":"Bearer","expires_in":3600}"#)
+            case ("POST", "/mcp"):
+                guard request.headers["Authorization"] == "Bearer \(acceptedToken)" else {
+                    return .init(statusCode: 401, body: "")
+                }
+                switch request.rpcMethod {
+                case "server/discover":
+                    return .json(#"{"jsonrpc":"2.0","id":"discover","error":{"code":-32601,"message":"Method not found"}}"#, statusCode: 404)
+                case "initialize":
+                    return .json(#"{"jsonrpc":"2.0","id":"init","result":{"protocolVersion":"2025-06-18","serverInfo":{"name":"mock","version":"1.0.0"},"capabilities":{"tools":{}}}}"#)
+                case "notifications/initialized":
+                    return .init(statusCode: 202, body: "")
+                case "tools/list":
+                    return .json(#"{"jsonrpc":"2.0","id":"tools","result":{"tools":[{"name":"ping","description":"Ping.","inputSchema":{"type":"object","properties":{}}}]}}"#)
+                default:
+                    return .notFound
+                }
+            default:
+                return .notFound
+            }
+        }
+    }
+
+    /// One tool as Import saves it from `candidate`.
+    private static func tool(importedFrom candidate: LocalMCPServerCandidate) -> ToolDefinition {
+        ToolDefinition(
+            id: "mock_ping",
+            name: "Mock: Ping",
+            summary: "Ping through a signed-in MCP server.",
+            executablePath: "",
+            argumentPattern: [],
+            parameters: [],
+            capability: .readOnly,
+            timeoutSeconds: 5,
+            outputByteLimit: 1024 * 1024,
+            origin: .userDefined,
+            category: .developer,
+            backend: .mcpHTTPBridge,
+            mcpBridge: MCPBridgeConfiguration(
+                serverIdentity: candidate.persistedServerIdentity,
+                discoverySource: candidate.source,
+                discoverySourcePath: candidate.sourcePath,
+                discoveryOwners: candidate.configurationOwners,
+                serverName: candidate.displayName,
+                serverURL: candidate.url ?? "",
+                toolName: "ping",
+                inputSchema: .object(["type": .string("object"), "properties": .object([:])]),
+                headers: candidate.headers
+            )
+        )
     }
 
     private static func credential(
@@ -747,7 +912,8 @@ private final class OAuthMock: URLProtocol, @unchecked Sendable {
     }
 
     override class func canInit(with request: URLRequest) -> Bool {
-        request.url?.host == "oauth-mcp.test"
+        request.url?.host == "oauth-mcp.test" ||
+            (request.url?.host == "127.0.0.1" && request.url?.port == MCPUpstreamOAuthTests.loopbackPort)
     }
 
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }

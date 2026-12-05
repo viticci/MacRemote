@@ -1487,9 +1487,11 @@ itself, the way Codex and Claude Code do.
   sign-in is cancelled, and the listener closes either way. `refresh` runs
   only when the server issued a refresh token, and callers that overlap for
   one server share one exchange (`MCPUpstreamOAuthStore.refreshOnce`);
-  `accessToken(for:)` refreshes an expired token; `forget` drops a token a 401
-  proved dead; `signOut` revokes when the server offers `revocation_endpoint`,
-  then forgets. Each sign-in request has a 30-second deadline and a 1 MiB
+  `accessToken(for:)` refreshes an expired token; `refreshRejectedSignIn`
+  handles a 401 to a stored sign-in for both the bridge and the scanner (one
+  refresh, then `forget` when a refresh cannot work); `forget` drops a token a
+  401 proved dead; `signOut` revokes when the server offers
+  `revocation_endpoint`, then forgets. Each sign-in request has a 30-second deadline and a 1 MiB
   response limit.
 - Store: `MCPUpstreamOAuthStore` — one Keychain item per normalized server URL
   (service `MacRemote.upstream-mcp-oauth`), memoized in memory, read
@@ -1508,10 +1510,16 @@ itself, the way Codex and Claude Code do.
   call runs under one deadline equal to the tool's timeout (`withDeadline` in
   `Support/Deadline.swift`), and one response is capped at 32 MiB
   (`MCPHTTPResponseBody.data`).
-- Scanner: `LocalMCPScanner.probe` turns a 401 into
-  `LocalMCPScannerError.signInRequired` when the candidate already uses the
-  sign-in (forgetting the dead token) or when the server publishes OAuth
-  metadata. `scan` records it as `candidate.needsSignIn`.
+- Scanner: no config file records MacRemote's sign-in, so every scan applies
+  `signedInWithMacRemote()` to an HTTP server whose URL has a stored sign-in
+  and whose config row declares no `Authorization` of its own
+  (`withStoredSignIn`, before dedupe; two rows at one address may be two
+  accounts). Rescans and relaunches then check it
+  with its token and keep the runtime identity its imported tools carry
+  (#18). `LocalMCPScanner.probe` turns a 401 into `signInRequired` when the
+  server publishes OAuth metadata, or, for a candidate that uses the sign-in,
+  after `refreshRejectedSignIn` and one more try fail. `scan` records it as
+  `candidate.needsSignIn`.
   `LocalMCPServerCandidate.signedInWithMacRemote()` replaces any configured
   `Authorization` binding with the sign-in; `bridgeTools(preferredServerName:)`
   lets a refresh keep the imported family's name when the config row spells it
@@ -1557,6 +1565,13 @@ their server; configured-but-offline servers are preserved.
   changed security fingerprint asks again. Reconciliation removes a family only
   after every readable non-manual owner is absent; provenance-less legacy rows
   remain until a selected Import/Refresh stamps them.
+  `ImportedMCPFamilies` (Models) applies the same ownership rules to the Tools
+  page and the sidebar badge: a scanned server whose runtime identity changed
+  (a sign-in or sign-out, an edited config row) still belongs to its imported
+  family through its config row, so it is neither listed again as not
+  imported nor counted as new, and its imported page keeps it for Refresh and
+  Sign In (#18). A first-party row matches only its own provider's family
+  (D86). It is built once per read from the saved tools.
   Wired from `MacRemoteApp` `.task`. Activation observer debounces 5 s.
 - UI: Tools MCP area (LM-19 stale line, LM-20 New chip, LM-3 summary), Tools
   sidebar badge (LM-21), CLI Found tab stale banner (`cliFreshness`). The badge

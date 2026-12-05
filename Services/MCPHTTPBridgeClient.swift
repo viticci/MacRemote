@@ -123,7 +123,10 @@ actor MCPHTTPBridgeClient {
         } catch MCPHTTPBridgeError.httpStatus(401, _) {
             sessions[key] = nil
             if bridge.headers.contains(where: \.isUpstreamOAuth) {
-                try await refreshRejectedSignIn(for: bridge)
+                try await oauth.refreshRejectedSignIn(
+                    serverURL: bridge.serverURL,
+                    serverName: bridge.serverName
+                )
             }
             resolvedBaseHeaders = try await resolvedHeaders(for: bridge)
             key = sessionKey(for: bridge, resolvedHeaders: resolvedBaseHeaders)
@@ -146,24 +149,6 @@ actor MCPHTTPBridgeClient {
                 relay: relay
             )
         }
-    }
-
-    /// The server refused the stored sign-in. One refresh attempt. The
-    /// sign-in is forgotten, so the Tools page asks for a new one instead of
-    /// every call failing with a bare 401, only when a refresh cannot work
-    /// later either: there is no refresh token, or the server refused it. A
-    /// refresh that failed because the network or the server did throws and
-    /// leaves the sign-in alone.
-    private func refreshRejectedSignIn(for bridge: MCPBridgeConfiguration) async throws {
-        do {
-            if try await oauth.refresh(serverURL: bridge.serverURL) != nil {
-                return
-            }
-        } catch MCPUpstreamOAuthError.tokenExchangeFailed, MCPUpstreamOAuthError.insecureEndpoint {
-            // Fall through: this sign-in cannot be refreshed.
-        }
-        oauth.forget(serverURL: bridge.serverURL)
-        throw MCPUpstreamOAuthError.signInRequired(serverName: bridge.serverName)
     }
 
     private func callOnce(

@@ -1021,6 +1021,17 @@ struct ToolsView: View {
                 result[bridgeIdentity] = result[bridgeIdentity] ?? candidate
             }
         }
+        // A server whose runtime identity changed (a sign-out, an edited
+        // config row) still belongs to its family through its config row,
+        // so its page keeps Refresh and Sign In.
+        let imported = ImportedMCPFamilies(tools: bridgeTools)
+        let candidatesByFamily = appModel.localMCPScanState.candidates.reduce(
+            into: [String: LocalMCPServerCandidate]()
+        ) { result, candidate in
+            if let family = imported.family(of: candidate), result[family] == nil {
+                result[family] = candidate
+            }
+        }
 
         return grouped
             .map { identity, tools -> ServerFamily in
@@ -1031,6 +1042,7 @@ struct ToolsView: View {
                     totalCount: tools.count,
                     sharedCount: tools.count(where: { appModel.isToolExposed($0) }),
                     candidate: candidatesByIdentity[identity]
+                        ?? candidatesByFamily[identity]
                         ?? tools.first?.mcpBridgeIdentity.flatMap { candidatesByIdentity[$0] },
                     serverURL: tools.first?.mcpBridge?.serverURL,
                     usesUpstreamOAuth: tools.contains { tool in
@@ -1048,27 +1060,12 @@ struct ToolsView: View {
         Set(bridgeTools.map(ToolFamily.bridgeIdentity(of:))).sorted()
     }
 
-    private var importedIdentities: Set<String> {
-        Set(appModel.tools.compactMap { tool in
-            tool.mcpBridgeServerIdentity ?? tool.mcpBridgeIdentity
-        })
-    }
-
     private var unimportedCandidates: [LocalMCPServerCandidate] {
-        // Built once: reading `importedIdentities` inside the filter rebuilt
-        // the set from every tool, twice per candidate, on every render.
-        let imported = importedIdentities
+        // Built once, outside the filter: building it per candidate read
+        // every tool again for each server on every render.
+        let imported = ImportedMCPFamilies(tools: bridgeTools)
         return appModel.localMCPScanState.candidates
-            .filter { candidate in
-                if imported.contains(candidate.persistedServerIdentity) {
-                    return false
-                }
-                if let bridgeIdentity = candidate.bridgeIdentity,
-                   imported.contains(bridgeIdentity) {
-                    return false
-                }
-                return true
-            }
+            .filter { imported.family(of: $0) == nil }
             .sorted { lhs, rhs in
                 if lhs.isNewSinceLastScan != rhs.isNewSinceLastScan {
                     return lhs.isNewSinceLastScan
@@ -1481,14 +1478,14 @@ struct ToolsView: View {
     private var showsScanEmptyState: Bool {
         !appModel.localMCPScanState.isScanning &&
             unimportedCandidates.isEmpty &&
-            importedIdentities.isEmpty &&
+            bridgeTools.isEmpty &&
             !isScanFailed
     }
 
     /// LM-3 — the old overview pills survive as one status line.
     private func scanSummaryLine(importedCount: Int) -> String {
         let candidates = appModel.localMCPScanState.candidates
-        guard !candidates.isEmpty || !importedIdentities.isEmpty else {
+        guard !candidates.isEmpty || !bridgeTools.isEmpty else {
             return "None found yet"
         }
         let readyCount = candidates.count(where: \.bridgeable)
@@ -1764,8 +1761,8 @@ struct ToolsView: View {
         guard let candidate = appModel.localMCPScanState.candidate(id: id) else { return }
         lastImportServerID = id
         selectedToolIDs = []
-        if familyIdentities.contains(candidate.persistedServerIdentity) {
-            source = .server(candidate.persistedServerIdentity)
+        if let family = ImportedMCPFamilies(tools: bridgeTools).family(of: candidate) {
+            source = .server(family)
         } else {
             lastImportServerIdentity = candidate.persistedServerIdentity
             source = .candidate(id)

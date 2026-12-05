@@ -2152,20 +2152,10 @@ final class AppModel {
     }
 
     var newUnimportedMCPCandidateCount: Int {
-        let importedIdentities = Set(tools.compactMap { tool in
-            tool.mcpBridgeServerIdentity ?? tool.mcpBridgeIdentity
-        })
-        return localMCPScanState.candidates.count { candidate in
-            guard candidate.isNewSinceLastScan else { return false }
-            if importedIdentities.contains(where: candidate.matchesPersistedServerIdentity) {
-                return false
-            }
-            if let bridgeIdentity = candidate.bridgeIdentity,
-               importedIdentities.contains(bridgeIdentity) {
-                return false
-            }
-            return true
-        }
+        let fresh = localMCPScanState.candidates.filter(\.isNewSinceLastScan)
+        guard !fresh.isEmpty else { return 0 }
+        let imported = ImportedMCPFamilies(tools: tools)
+        return fresh.count { imported.family(of: $0) == nil }
     }
 
     func startAutomaticDiscovery() {
