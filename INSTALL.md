@@ -236,6 +236,17 @@ App-specific notes:
   only on the web, and only some ChatGPT plans allow it. [Connect
   ChatGPT](docs/CHATGPT.md) has the steps, the plans, and what has not been
   checked yet.
+- **Muse.** Meta's Muse, at [agent.meta.ai](https://agent.meta.ai), is
+  available only in some countries for now. Muse has no settings for adding a
+  server; ask in a chat instead, for example "Connect to the MacRemote MCP
+  server at `https://mac.example.com/mcp`", using your public address. When
+  Muse shows a **Connect** button, choose it. Muse opens MacRemote's sign-in
+  page in a pop-up window, and Safari blocks that window without saying so, so
+  nothing seems to happen. Allow pop-ups for agent.meta.ai first: in Safari, open
+  **Settings → Websites → Pop-up Windows**. Other browsers may block it too.
+  Each **Connect** registers Muse again, so an attempt that did not finish can
+  leave an extra Muse under **Apps**. Sign out the ones that are not
+  **Active**.
 - **Other apps.** Any app that can add a remote MCP server with OAuth sign-in
   works the same way. An app that cannot finish an OAuth sign-in may need one
   of the [advanced sign-in methods](docs/GUIDE.md#sign-in-methods).
