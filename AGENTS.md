@@ -656,6 +656,12 @@ https://github.com/viticci/MacRemote/releases, with
 download the ZIP from there. Each release's build number must be higher than
 the last one people installed.
 
+`Casks/macremote.rb` is the Homebrew cask for the release ZIP. After a release
+is published, set its `version` and its `sha256` (from the `.sha256` sidecar)
+to the new release, and check it with `brew style` and
+`brew audit --cask --strict --online`. Its `zap` list names every place
+MacRemote keeps data on the Mac; update it when that changes.
+
 Write each paragraph and list item in `docs/releases/<version>.md` on one
 line. A GitHub release body keeps every line break, so hard-wrapped notes show
 as a narrow column.
