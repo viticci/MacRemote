@@ -1417,8 +1417,9 @@ struct ToolsView: View {
 
     @ViewBuilder
     private func selectionMenu(_ selection: ToolMultiSelection) -> some View {
-        if let tools = selectionTarget.several {
-            Button("Share With…") { sharingSelection = tools }
+        Button("Share With…") {
+            // Read on the click, never while a row draws its menu (D92).
+            if let tools = selectionTarget.several { sharingSelection = tools }
         }
         if let title = selection.removeTitle {
             Divider()
