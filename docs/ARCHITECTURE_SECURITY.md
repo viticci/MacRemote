@@ -422,6 +422,9 @@ revision MacRemote's own initialize flow implements, the bridge accepts that
 invitation and runs `initialize` at the newest mutually supported version. A
 `server/discover` result that succeeds but advertises only implementable legacy
 versions is the same offer phrased as a success, and is treated the same way.
+A successful result that is only a failed tool call (`isError`, with neither
+`resultType` nor `supportedVersions`) is how some 2025 servers, Xcode's among
+them, report an unknown method, so it falls back like `-32601`.
 
 A `-32022` with no list, a malformed list, or a list that overlaps nothing
 MacRemote implements still fails closed. The rule is that a reserved code alone

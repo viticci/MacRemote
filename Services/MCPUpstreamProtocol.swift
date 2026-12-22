@@ -427,6 +427,9 @@ enum MCPUpstreamProtocol {
     /// A discover *result* that advertises only non-modern versions is the same
     /// situation stated as data rather than as an error, and is judged by the
     /// same rule.
+    ///
+    /// A discover result that is only a failed tool call (`isToolStyleFailure`)
+    /// says nothing modern, so it falls back like an unknown method.
     static func classifyDiscoverResponse(
         _ response: [String: Any]
     ) throws -> MCPUpstreamDiscoverVerdict {
@@ -448,6 +451,9 @@ enum MCPUpstreamProtocol {
         guard let result = response["result"] as? [String: Any] else {
             return .legacy(requestedVersion: nil)
         }
+        if isToolStyleFailure(result) {
+            return .legacy(requestedVersion: nil)
+        }
         try validateCompleteResultType(result)
         guard let supportedVersions = result["supportedVersions"] as? [String] else {
             throw MCPUpstreamProtocolError.invalidDiscoverResult(
@@ -461,6 +467,16 @@ enum MCPUpstreamProtocol {
             throw MCPUpstreamProtocolError.unsupportedModernVersions(supportedVersions)
         }
         return .modern(result: result)
+    }
+
+    /// Whether a discover result is really "I don't know that method". Some
+    /// 2025 servers, Xcode's among them, report it as a failed tool call
+    /// (`isError`) inside a successful response instead of as -32601. A result
+    /// that carries either field a modern discovery must have is not one.
+    private static func isToolStyleFailure(_ result: [String: Any]) -> Bool {
+        result["isError"] as? Bool == true
+            && result["resultType"] == nil
+            && result["supportedVersions"] == nil
     }
 
     /// The newest revision named by both the upstream's list and

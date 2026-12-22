@@ -53,6 +53,30 @@ import Testing
         }
     }
 
+    /// Xcode's server reports an unknown method as a tool-style failure inside
+    /// a successful response, copied here from Xcode 27.3.
+    @Test func toolStyleFailureForDiscoverFallsBackToInitialize() throws {
+        let failure: [String: Any] = [
+            "content": [[
+                "type": "text",
+                "text": "The message contained an unknown method 'server/discover'"
+            ]],
+            "isError": true
+        ]
+        let verdict = try MCPUpstreamProtocol.classifyDiscoverResponse(
+            ["jsonrpc": "2.0", "id": "discover", "result": failure]
+        )
+        #expect(!verdict.isModern)
+        #expect(verdict.renegotiatedLegacyVersion == nil)
+
+        // Anything that names the current protocol is still held to it.
+        for (key, value) in [("resultType", "input_required" as Any), ("supportedVersions", ["2099-01-01"])] {
+            var modern = failure
+            modern[key] = value
+            expectDiscoverFailsClosed(["jsonrpc": "2.0", "id": "discover", "result": modern], mentioning: [])
+        }
+    }
+
     @Test func discoverResultAdvertisingTheModernVersionStaysModern() throws {
         let verdict = try MCPUpstreamProtocol.classifyDiscoverResponse(
             discoverResultResponse(supportedVersions: ["2026-07-28", "2025-11-25"])
