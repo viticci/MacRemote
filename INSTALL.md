@@ -28,7 +28,7 @@ the fastest setup.
 
 1. Open [MacRemote's releases on
    GitHub](https://github.com/viticci/MacRemote/releases) and download
-   `MacRemote-1.6.1-macos-universal2.zip` from the latest release.
+   `MacRemote-1.7-macos-universal2.zip` from the latest release.
 2. Double-click the ZIP. **MacRemote** appears next to it.
 3. Drag **MacRemote** into your Applications folder.
 4. Open Applications and double-click **MacRemote**.
@@ -67,21 +67,23 @@ MacRemote opens with a Welcome window.
 1. Choose **Get Started**. The next screen, **Pick what this Mac can share**,
    shows the tools that are available on your Mac. A command-line app that is
    not installed simply does not appear. That is normal.
-2. For the simplest first test, select **Current Date** and deselect any other
-   bundles. It is a safe read-only tool built into macOS. You can instead
-   choose a small bundle with tools you recognize.
-3. Choose **Add 1 Tool**. If you selected a bundle, the button shows its tool
-   count instead.
+2. **Current Date** and a bundle of the command-line apps MacRemote found are
+   already selected. Current Date is a safe read-only tool built into macOS.
+   For the simplest first test, keep it and deselect everything else. The line
+   below the bundles says how many of the selected tools start Not Shared.
+3. Choose **Add 1 Tool**. If you kept a bundle, the button shows the total
+   instead.
 4. If a tool you added needs a macOS permission, Welcome shows **Some tools
    need permission first**. Follow it now, or choose **Later** or
    **Continue** and come back in [Grant macOS
    permissions](#7-grant-macos-permissions). Current Date needs no
    permission, so Welcome goes straight to **Start the connection**.
 
-Current Date is optional; MacRemote never adds it unless you select it. If you
-skip this step, open **Tools**, choose **Add from Library…**, add a tool, and
-check that its row says **All Apps** before you start the connection. Apps
-can see only tools that are shared with them.
+Current Date is optional, but MacRemote needs at least one shared tool to start,
+and some tools start Not Shared. If you skip this step, open **Tools**, choose
+**Add from Library…**, add a tool, and check that its row says **All Apps**
+before you start the connection. Apps can see only tools that are shared with
+them.
 
 If you use Federico's command-line apps, MacRemote finds them. See [Federico
 Viticci tools](docs/FEDERICO_CLI_TOOLS.md).
@@ -254,8 +256,9 @@ App-specific notes:
   of the [advanced sign-in methods](docs/GUIDE.md#sign-in-methods).
 - **Apps on this Mac.** An app running on the same Mac can use the local
   address shown in **Connection** instead, `http://127.0.0.1:<port>/mcp`,
-  without a public link. Another computer or device cannot reach it. The port
-  can change each time the server starts.
+  without a public link. Another computer or device cannot reach it. The
+  address stays the same when the server restarts, unless another program has
+  taken its port.
 
 An app's own confirmation and a MacRemote approval are separate. A tool that
 can change something asks for another approval on your Mac before it runs, and
@@ -279,13 +282,13 @@ the apps you chose. Click it to change that; see
 - **Start Shared:** tools you make yourself with **New Tool…**, the Library's
   **Custom** tab, or **Duplicate**, including a Flexible Command you make this
   way; Fixed Command presets and bundles from the Library; the tools of an
-  MCP server you import or add yourself; and skills you create on the **Skills**
-  page.
+  MCP server on this Mac that you import or add yourself; and skills you create
+  on the **Skills** page.
 - **Start Not Shared:** Flexible Commands (tools that pass any arguments to
   their program) from Library presets and bundles; tools found by a scan; the
-  built-in File Transfer and Skills tools; every other skill except
-  **macremote**; and new tools that a CLI or MCP server adds later, after an
-  update.
+  tools of an MCP server on the internet; the built-in File Transfer and Skills
+  tools; every other skill except **macremote**; and new tools that a CLI or MCP
+  server adds later, after an update.
 - A tool that needs Full Disk Access starts Not Shared while the server is
   running and that access is not confirmed yet.
 - File Transfer reaches only Desktop, Documents, and Downloads until you add
@@ -514,7 +517,7 @@ script/package_release.sh --local-signing --allow-dirty
 
 ## Publication status
 
-MacRemote 1.6.1 is a public release: a Developer ID signed and notarized app,
+MacRemote 1.7 is a public release: a Developer ID signed and notarized app,
 published on GitHub, under the [MIT License](LICENSE).
 
 It is not listed in the ChatGPT or Claude directories, and it has not been

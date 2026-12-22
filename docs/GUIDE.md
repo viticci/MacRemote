@@ -17,7 +17,8 @@ what MacRemote is.
   [result cards](#result-cards), [reliability](#reliability),
   [long calls](#long-calls-in-the-background),
   [File Transfer](#built-in-file-transfer-tools), and
-  the [Local MCP Bridge](#local-mcp-bridge)
+  the [Local MCP Bridge](#local-mcp-bridge), with
+  [servers on the internet](#servers-on-the-internet)
 - [Skills](#skills): [My Skills](#my-skills),
   [editing a skill](#editing-a-skill), and the [Skills tools](#skills-tools)
 - [Presets](#presets) and [Permissions](#permissions)
@@ -25,8 +26,8 @@ what MacRemote is.
 
 ## Get Started
 
-Welcome lets a fresh Mac start with the optional **Current Date** tool or an
-available bundle, then handles any required macOS permissions and the public
+Welcome selects **Current Date** and the command-line apps it finds, lets you
+change that, then handles any required macOS permissions and the public
 address. For the first run step by step, the Cloudflare API token, and
 troubleshooting, see [Install MacRemote](../INSTALL.md#install-the-app).
 
@@ -336,8 +337,10 @@ but cannot be guessed and expires; see
 - **MacRemote couldn't find Wrangler**: an app opened from Finder doesn't get
   your shell's `PATH`, so MacRemote looks in fixed folders: Homebrew's,
   `~/.local/bin`, `~/bin`, `~/.npm-global/bin`, the `bin` folder of the
-  `prefix` in `~/.npmrc`, and the Volta, pnpm, and Yarn folders. If Wrangler
-  is somewhere else, for example under nvm, paste an API token instead.
+  `prefix` in `~/.npmrc`, the Volta, pnpm, and Yarn folders, and where mise
+  and nvm install it. If Wrangler is somewhere else, paste an API token
+  instead. Cloudflare's newer `cf` command can't share its sign-in with another
+  app, so MacRemote doesn't use it.
 - **Cloudflare rejected the API token**: compare the token with the four
   permissions and two resource scopes above. `Zone -> DNS Settings` is not
   `Zone -> DNS`.
@@ -400,11 +403,11 @@ A tool you share without choosing apps, such as one added from the Library or
 with a new MCP server, goes to every app whose **Gets tools and skills you add
 later** box is checked on **Apps** (see [Managing apps](#managing-apps)).
 
-A tool you make yourself starts **Shared**, even a Flexible Command, and so does a Fixed
-Command preset from the Library. A Flexible Command added from the Library
-starts **Not Shared**. So do tools found by a scan and the built-in File
-Transfer and Skills tools. [Share more tools](../INSTALL.md#6-share-more-tools) has the
-full list.
+A tool you make yourself starts **Shared**, even a Flexible Command, and so does
+a Fixed Command preset from the Library. A Flexible Command added from the
+Library starts **Not Shared**. So do tools found by a scan, the tools of an MCP
+server on the internet, and the built-in File Transfer and Skills tools. [Share
+more tools](../INSTALL.md#6-share-more-tools) has the full list.
 
 Sharing follows the tool you last saw in MacRemote. If a tool appears or
 changes in the saved tools file (`tools.json`) outside the app, it starts Not
@@ -560,10 +563,14 @@ runs without asking also:
 
 Make a tool ask first if it needs any of these.
 
-`filesystem_write_file` asks first. One call carries at most 96 KiB of
-characters, so an app sends a larger file in parts. `filesystem_read_file`
-returns at most 16 KiB per call; for a whole file, an app should use
-`filesystem_download_file`.
+`filesystem_write_file` (**Write File**) asks first. The app must say whether it
+sends text (`encoding: "utf8"`) or encoded bytes (`encoding: "base64"`).
+MacRemote checks the folder and the contents before it asks you. Replacing a
+file keeps its Finder tags, comments, permissions, and creation date; a
+read-only file, or one with several hard links, is not replaced. One call
+carries at most 96 KiB of characters, so an app sends a larger file in parts.
+`filesystem_read_file` returns at most 16 KiB per call; for a whole file, an app
+should use `filesystem_download_file`.
 
 `filesystem_append_file` (**Append to File**) adds text to the end of an
 existing text file, and `filesystem_replace_in_file` (**Replace in File**)
@@ -608,9 +615,12 @@ deciding what to do. Repeating a command can repeat its changes.
 
 ### Local MCP Bridge
 
-MacRemote can import tools from MCP servers already set up on this Mac for
-other apps, such as Claude Desktop, Claude Code, Codex, Cursor, VS Code,
-Windsurf, Zed, and LM Studio, and share them through MacRemote.
+MacRemote can share the tools of MCP servers: the ones on this Mac, and the ones
+on the internet that you [add yourself](#servers-on-the-internet).
+
+It can import tools from MCP servers already set up on this Mac for other apps,
+such as Claude Desktop, Claude Code, Codex, Cursor, VS Code, Windsurf, Zed, and
+LM Studio.
 
 In **Tools**, the column on the left lists command-line tool groups first and
 MCP servers below them. **Scan This Mac** reads the known config files of those
@@ -632,7 +642,8 @@ apps. Each server has its own page, with **Import** until you add it, then
 - An import refuses a literal header that looks like a credential, such as
   `Authorization: Basic …`, a `Cookie`, or a long token, instead of saving it
   in plain text. Put the value in an environment variable.
-- Only servers on this Mac can be imported, not remote HTTPS servers.
+- A scan lists only servers on this Mac. If another app uses a server on the
+  internet, add that server to MacRemote yourself.
 - A server that requires its own sign-in shows **Sign In…**. MacRemote keeps
   that sign-in in your Keychain. **Sign Out** removes it.
 - When a server needs to ask you something in the middle of a tool call, the
@@ -646,21 +657,80 @@ apps. Each server has its own page, with **Import** until you add it, then
 
 #### Add a server yourself
 
-To share a local MCP server that no other app lists, choose **Add MCP Server…**
-from the Add menu in **Tools** or on the **All MCP Servers** page.
+To share an MCP server that no other app lists, or one on the internet, choose
+**Add MCP Server…** from the Add menu in **Tools** or on the **All MCP Servers**
+page.
 
 - **Command:** type the command from the server's instructions, such as
   `npx -y @modelcontextprotocol/server-memory`, and any environment variables
   as `NAME=value` lines. MacRemote runs it exactly as typed, with no shell, so
   `~` and `$NAME` stay as typed. The sheet shows each part before you add it.
-- **Address:** a server that is already running on this Mac, at `127.0.0.1`,
-  `localhost`, or `[::1]`. MacRemote refuses any other host.
+- **Address:** the server's address. On this Mac, that is a server already
+  running at `127.0.0.1`, `localhost`, or `[::1]`, and the address may start
+  with `http://`. Any other address must start with `https://`; see
+  [Servers on the internet](#servers-on-the-internet).
 
-**Add Server** saves the server in MacRemote's own list, which only your
-account can read, then imports and shares its tools, as **Import** does. Its
-page shows **Added by You**. To remove it, choose **Remove Server…** from the
-More menu on its page; its tools go too, unless another app lists the same
-server.
+**Add Server** saves the server in MacRemote's own list, which only your account
+can read, then imports its tools, as **Import** does. The tools of a server on
+this Mac start Shared. Its page shows **Added by You**. To remove it, choose
+**Remove Server…** from the More menu on its page; its tools go too, unless
+another app lists the same server.
+
+#### Servers on the internet
+
+Some services run an MCP server you reach by an `https://` address, such as
+Notion or GitHub. Add it to MacRemote once, and the apps you connect to
+MacRemote can use its tools while your Mac is awake and MacRemote is open.
+
+1. In **Tools**, choose **Add MCP Server…** from the Add menu.
+2. Enter a name, choose **Address**, and paste the address from the service's
+   instructions, such as `https://mcp.notion.com/mcp`.
+3. Under **Sign-in**, choose how MacRemote gets in:
+   - **Automatic**: MacRemote checks the server. If you need to sign in, the
+     server's page shows **Sign In…**, which opens your browser.
+   - **API Key**: for a service that gives you a key or token, as GitHub does.
+     Paste it. Change **Header** and **Prefix** only if the service's
+     instructions say so.
+   - **Your Own App**: for a service that wants you to create an app in its
+     settings first, such as Slack. Give the service the **Reply Address** shown
+     there, then enter the app's **Client ID** and, if it has one, **Client
+     Secret**.
+4. Choose **Add Server**. On the server's page, choose **Sign In…** if it's
+   there.
+5. Choose which apps get the tools. All of them start Not Shared.
+
+What to know about these servers:
+
+- **Your keys and sign-ins stay in your Mac's Keychain.** MacRemote sends them
+  only to the service they belong to, never to your connected apps. What a tool
+  is asked and what it answers do go through both the service and the app you
+  use.
+- **The tools run on the service's computer, not on your Mac.** The server's
+  page and the Approval window name it. A tool that can change something still
+  asks first.
+- **Sign-ins renew by themselves.** MacRemote renews them in the background
+  before they expire. Some services still ask you to sign in again after a fixed
+  time; the server's page then shows **Sign-in Required**. Turn off **Keep
+  Sign-Ins Fresh** in **Settings › General ▸ MCP Servers** to renew a sign-in
+  only when MacRemote next contacts its server.
+- **Tool lists stay current.** While you use MacRemote, it asks each server for
+  new and changed tools, at most once an hour. New ones start Not Shared. Only
+  **Refresh** on the server's page removes the ones the server dropped.
+- **Sign-In Options…** in the server page's More menu changes how MacRemote signs
+  in. **Sign Out** and **Remove Server…** are there too. Both delete the sign-in
+  from this Mac first, then ask the service to end it.
+- **An app you registered yourself signs in only at the service it first signed
+  in at.** If the server later names another, MacRemote sends it nothing and
+  asks you to save the app again in **Sign-In Options…**.
+- MacRemote refuses a server whose sign-in service is on another device in your
+  own network or tailnet, unless it is the server's own host.
+
+When you use both kinds, **Tools** groups MCP servers under **Remote** and **On
+This Mac**. Click a group to see only its tools, or its arrow to fold it.
+[MCP Servers on Other Computers](../SECURITY.md#mcp-servers-on-other-computers)
+explains what such a server can and can't do.
+
+#### Federico Viticci's CLIs
 
 Federico Viticci's CLIs that ship their own MCP server (RemCTL, NotesCTL,
 MailCTL, PhotoCTL, and MusicCTL) are found the same way when installed, and

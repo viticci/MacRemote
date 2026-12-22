@@ -3,14 +3,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/viticci/MacRemote/releases"><b>Download MacRemote 1.6.1</b></a><br>
+  <a href="https://github.com/viticci/MacRemote/releases"><b>Download MacRemote 1.7</b></a><br>
   macOS 26 or later · Apple silicon and Intel · Free and open source (MIT)
 </p>
 
 <p align="center">
   <a href="INSTALL.md">Install</a> ·
   <a href="docs/GUIDE.md">Guide</a> ·
-  <a href="docs/releases/1.6.1.md">Release Notes</a> ·
+  <a href="docs/releases/1.7.md">Release Notes</a> ·
   <a href="SECURITY.md">Security</a>
 </p>
 
@@ -39,7 +39,10 @@ The idea is simple: your Mac, your rules. You choose every tool an app can see. 
 - **Brings your existing MCP servers along.** MacRemote can import the MCP
   servers you've already set up for Claude Desktop, Claude Code, Codex, Cursor,
   VS Code, and others, and share them from one place. You can also add a
-  server in MacRemote itself, by its command or its address on your Mac.
+  server in MacRemote itself, by its command or its address.
+- **Connects MCP servers on the internet, too.** Add a server such as Notion's
+  or GitHub's once, sign in once, and use it from every app you connect. Your
+  keys and sign-ins stay in your Mac's Keychain; your apps never see them.
 - **Moves files, carefully.** Built-in File Transfer tools can list, find,
   read, write, edit, receive, and download files, but only in the folders you
   allow.
@@ -93,11 +96,11 @@ ChatGPT or Claude), and at least one tool to share. You don't need Xcode,
 Homebrew, or a Cloudflare account. MacRemote installs and verifies the one
 helper it needs by itself.
 
-1. **Download it.** Get `MacRemote-1.6.1-macos-universal2.zip` from the
+1. **Download it.** Get `MacRemote-1.7-macos-universal2.zip` from the
    [latest release](https://github.com/viticci/MacRemote/releases) on GitHub.
 2. **Install it.** Unzip it, move **MacRemote** to Applications, and open it.
    It's signed and notarized by Apple, so it opens like any other app.
-3. **Pick a tool.** For your first test, select **Current Date** in the
+3. **Pick a tool.** For your first test, keep **Current Date** selected in the
    Welcome window. It's read-only and built into macOS.
 4. **Go public.** Choose **Instant Link**, install the helper if asked, and
    choose **Start Instant Link**. Cloudflare can take from a minute to more than
@@ -125,7 +128,7 @@ ChatGPT users should also read
 | [Guide](docs/GUIDE.md) | Everything else: sign-in methods, Cloudflare, approvals, File Transfer, skills, permissions, and troubleshooting |
 | [Connect ChatGPT](docs/CHATGPT.md) | Adding MacRemote to ChatGPT, and what has not been checked yet |
 | [Federico Viticci tools](docs/FEDERICO_CLI_TOOLS.md) | What MacRemote shares from my command-line apps |
-| [Release notes for 1.6.1](docs/releases/1.6.1.md) · [1.6](docs/releases/1.6.md) · [1.5](docs/releases/1.5.md) · [1.4.2](docs/releases/1.4.2.md) · [1.4.1](docs/releases/1.4.1.md) · [1.4](docs/releases/1.4.md) · [1.3.2](docs/releases/1.3.2.md) · [1.3.1](docs/releases/1.3.1.md) · [1.3](docs/releases/1.3.md) · [1.2.1](docs/releases/1.2.1.md) · [1.2](docs/releases/1.2.md) · [1.1.2](docs/releases/1.1.2.md) · [1.1.1](docs/releases/1.1.1.md) · [1.1](docs/releases/1.1.md) · [1.0](docs/releases/1.0.md) | What changed in each update, and what MacRemote 1.0 does and its known limits |
+| [Release notes for 1.7](docs/releases/1.7.md) · [1.6.1](docs/releases/1.6.1.md) · [1.6](docs/releases/1.6.md) · [1.5](docs/releases/1.5.md) · [1.4.2](docs/releases/1.4.2.md) · [1.4.1](docs/releases/1.4.1.md) · [1.4](docs/releases/1.4.md) · [1.3.2](docs/releases/1.3.2.md) · [1.3.1](docs/releases/1.3.1.md) · [1.3](docs/releases/1.3.md) · [1.2.1](docs/releases/1.2.1.md) · [1.2](docs/releases/1.2.md) · [1.1.2](docs/releases/1.1.2.md) · [1.1.1](docs/releases/1.1.1.md) · [1.1](docs/releases/1.1.md) · [1.0](docs/releases/1.0.md) | What changed in each update, and what MacRemote 1.0 does and its known limits |
 | [Security](SECURITY.md) | The rules, and how to report a problem |
 | [Architecture and Security](docs/ARCHITECTURE_SECURITY.md) · [Threat Model](docs/THREAT_MODEL.md) | How it all works, and why |
 
