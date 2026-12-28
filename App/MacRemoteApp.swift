@@ -25,6 +25,9 @@ struct MacRemoteApp: App {
                 .frame(minWidth: 1040, minHeight: 680)
                 .modifier(AppSkeletonInstaller(appModel: appModel))
         }
+        // `openLink` shows the main window for a `macremote://` link. Without
+        // this, SwiftUI opens another one for each link.
+        .handlesExternalEvents(matching: [])
         .commands {
             MacRemoteCommands(appModel: appModel)
         }
@@ -193,7 +196,7 @@ private struct WindowOpenerInstaller: ViewModifier {
 
     func body(content: Content) -> some View {
         content.onAppear {
-            appModel.windowOpener = { openWindow(id: $0) }
+            appModel.installWindowOpener { openWindow(id: $0) }
         }
     }
 }
@@ -222,6 +225,10 @@ struct MacRemoteCommands: Commands {
     let appModel: AppModel
 
     var body: some Commands {
+        // A link can launch the app with no window, and the menu bar icon may
+        // be hidden. The commands exist even then.
+        let _ = appModel.installWindowOpener { openWindow(id: $0) }
+
         CommandMenu("Server") {
             Button("Start Local Server") {
                 appModel.startLocalServer()

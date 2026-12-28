@@ -35,6 +35,7 @@ struct ResultCardsSettingsSection: View {
             Text("Result Cards")
         } footer: {
             Text("Apps pick up a change the next time they reload your tools.")
+                .formFooterText()
         }
     }
 }

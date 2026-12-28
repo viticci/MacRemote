@@ -241,8 +241,9 @@ public link stays unavailable until a manual reinstall.
   `isForModel: false`, which it refuses. Do not add a setting that raises the
   inline limit or drops the text `content`.
 - The Single Header token is one app in Apps (D113), under the fixed ID
-  `OAuthCoordinator.staticHeaderClientID`. Signing it out must replace the token
-  first and stop if it can't. Only a sign-out, Delete, or leaving the method
+  `OAuthCoordinator.staticHeaderClientID`. Signing it out (Sign Out, Sign Out
+  All, Reset Private Address) must replace the token first and change nothing if
+  it can't. Only those, Delete, or leaving the method
   removes its rules and tool choices; Rotate keeps them. Count an app as
   connected only when `hasConnected`.
 - **Dynamic OAuth is the product default sign-in method**
@@ -500,7 +501,8 @@ re-add: recreation gets a new permission epoch and cannot inherit old allowances
 - A `macremote://` link is untrusted input (`AddServerLink`, D112). It may only
   fill in the Add MCP Server sheet: never save, start, contact, or share anything
   from it, never let Return press Add Server there, and never let a second link
-  replace an open one. Refuse the whole link when any part can't be shown exactly
+  replace an open one. Links go through `AppModel.openLink`, never SwiftUI's own
+  URL handling, which opens a second window. Refuse the whole link when any part can't be shown exactly
   as it is; take no header or key from it. The format is a public contract:
   `docs/ADD_SERVER_LINK.md`.
 - No surface may approve without showing the arguments or the sign-in code

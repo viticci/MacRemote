@@ -64,7 +64,7 @@ struct SingleHeaderAppTests {
         model.setNickname("Hermes", for: try #require(model.connectedClients.first))
         model.setToolAlwaysAllowed(true, toolID: Self.toolID, clientID: Self.id)
 
-        let result = everyApp ? model.signOutAllApps() : try model.signOutApp(id: Self.id).get()
+        let result = try everyApp ? model.signOutAllApps().get() : model.signOutApp(id: Self.id).get()
 
         #expect(result.accessTokens == 1)
         #expect(result.alwaysAllowRules == 1)
@@ -76,6 +76,40 @@ struct SingleHeaderAppTests {
         #expect(app.displayName == OAuthCoordinator.staticHeaderClientName)
         #expect(model.alwaysAllowedToolIDs(for: Self.id).isEmpty)
         #expect(accepts(new, model))
+    }
+
+    enum SignOutPath: CaseIterable { case oneApp, everyApp, newAddress }
+
+    @Test("When the Keychain won't save a new token, nothing is signed out or forgotten", arguments: SignOutPath.allCases)
+    func signOutWithoutKeychain(path: SignOutPath) throws {
+        let context = try Context()
+        defer { context.cleanUp() }
+        let model = context.makeModel()
+        model.setConnectorAuthMode(.singleHeaderToken)
+        let old = try #require(model.connectorHeaderToken?.clientSecret)
+        let address = model.instanceID
+        model.setNickname("Hermes", for: try #require(model.connectedClients.first))
+        model.setToolAlwaysAllowed(true, toolID: Self.toolID, clientID: Self.id)
+
+        context.keychain.refusesWrites = true
+        switch path {
+        case .oneApp: #expect(model.signOutApp(id: Self.id) == .failure(.tokenNotReplaced))
+        case .everyApp: #expect(model.signOutAllApps() == .failure(.tokenNotReplaced))
+        case .newAddress:
+            model.rotateInstanceID()
+            #expect(model.instanceID == address)
+            #expect(model.instanceRotationProblem != nil)
+        }
+        #expect(accepts(old, model))
+        #expect(model.connectedClients.first?.displayName == "Hermes")
+        #expect(model.alwaysAllowedToolIDs(for: Self.id) == [Self.toolID])
+
+        guard path == .newAddress else { return }
+        context.keychain.refusesWrites = false
+        model.rotateInstanceID()
+        #expect(model.instanceID != address)
+        #expect(!accepts(old, model))
+        #expect(model.instanceRotationProblem == nil)
     }
 
     @Test("Deleting the token or leaving the method takes the app and its Always Allow with it", arguments: [false, true])
@@ -146,6 +180,7 @@ struct SingleHeaderAppTests {
         let defaults: UserDefaults
         let folder: URL
         let tokens: OAuthClientCredentialStore
+        let keychain = InMemoryKeychainSecretStore()
 
         init() throws {
             defaults = try #require(TestDefaults.suite(suiteName))
@@ -154,7 +189,7 @@ struct SingleHeaderAppTests {
             tokens = OAuthClientCredentialStore(
                 userDefaults: defaults,
                 service: "com.macstories.MacRemote.tests.connectorHeaderToken",
-                keychain: InMemoryKeychainSecretStore()
+                keychain: keychain
             )
         }
 

@@ -309,7 +309,7 @@ struct ConnectedAppSignOutTests {
         let secondCall = context.startPendingCall(id: "test.second", client: secondClient)
         try await context.waitForPendingCount(2)
 
-        let result = context.model.signOutAllApps()
+        let result = try context.model.signOutAllApps().get()
 
         #expect(result.appName == "every app")
         #expect(result.registrations == 2)

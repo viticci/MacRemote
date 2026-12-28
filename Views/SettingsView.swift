@@ -664,7 +664,8 @@ private struct SecuritySettingsPane: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Sharing stops, every app is signed out, and your Mac gets a new private address. An Instant Link gets a new address the next time you go public; Your Domain keeps its address.")
+            Text("Sharing stops, every app is signed out, and your Mac gets a new private address. An Instant Link gets a new address the next time you go public; Your Domain keeps its address."
+                + (appModel.connectorAuthMode == .singleHeaderToken ? " The Single Header token is replaced, so give your app the new one." : ""))
         }
         .confirmationDialog(
             "Sign out every app?",
@@ -672,7 +673,10 @@ private struct SecuritySettingsPane: View {
             titleVisibility: .visible
         ) {
             Button("Sign Out All", role: .destructive) {
-                signOutAllSummary = appModel.signOutAllApps().summary
+                signOutAllSummary = switch appModel.signOutAllApps() {
+                case .success(let result): result.summary
+                case .failure(let error): error.localizedDescription
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -746,6 +750,15 @@ private struct SecuritySettingsPane: View {
             LabeledContent("Private address ID") {
                 MonoValue(appModel.instanceID) {
                     appModel.appendLog(level: .info, "Copied the private address ID.")
+                }
+            }
+
+            if let problem = appModel.instanceRotationProblem {
+                Label {
+                    Text(problem)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
                 }
             }
 
@@ -852,11 +865,14 @@ private struct SecuritySettingsPane: View {
         } header: {
             Text("File Transfer Folders")
         } footer: {
-            if appModel.fileTransferReachesWholeMac {
-                Text("File Transfer, and any other tool that runs without asking, can read every file your account can open. Allow this only if you trust every connected app. Writing still asks first. SSH and cloud keys, keychains, and MacRemote's own data are never reachable.")
-            } else {
-                Text("The built-in File Transfer tools reach only these folders, and so does any other tool that runs without asking. Reading needs no approval, so add a folder only if an app may read everything in it. Keys, keychains, and MacRemote's own data are never reachable.")
+            Group {
+                if appModel.fileTransferReachesWholeMac {
+                    Text("File Transfer, and any other tool that runs without asking, can read every file your account can open. Allow this only if you trust every connected app. Writing still asks first. SSH and cloud keys, keychains, and MacRemote's own data are never reachable.")
+                } else {
+                    Text("The built-in File Transfer tools reach only these folders, and so does any other tool that runs without asking. Reading needs no approval, so add a folder only if an app may read everything in it. Keys, keychains, and MacRemote's own data are never reachable.")
+                }
             }
+            .formFooterText()
         }
     }
 
@@ -918,6 +934,7 @@ private struct SecuritySettingsPane: View {
             Text("Token lifetime")
         } footer: {
             Text("Shorter lifetimes are safer. Apps that can't refresh in the background may prefer a longer access token, or use the Single Header Token sign-in method instead.")
+                .formFooterText()
         }
     }
 

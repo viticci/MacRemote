@@ -36,6 +36,19 @@ extension View {
         }
     }
 
+    /// The text under a form section. macOS 15 draws it at body size against
+    /// the trailing edge, which is hard to read over several lines.
+    @ViewBuilder func formFooterText() -> some View {
+        if #available(macOS 26, *) {
+            self
+        } else {
+            font(TypeRamp.truthNote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     /// The soft fade where a page scrolls under the toolbar. macOS 15 draws
     /// its own toolbar background instead.
     func softTopScrollEdge() -> some View {

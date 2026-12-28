@@ -1061,6 +1061,7 @@ struct ToolDefinitionForm: View {
             Text("Readiness on the Connection page checks these.")
                 .font(TypeRamp.truthNote)
                 .foregroundStyle(.secondary)
+                .formFooterText()
         }
     }
 

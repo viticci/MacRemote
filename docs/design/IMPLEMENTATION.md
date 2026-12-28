@@ -1791,7 +1791,11 @@ Spec: DESIGN-SPEC D112 (issue #37).
   show exactly. `AppDelegate.application(_:open:)` passes links to
   `AppModel.openLink(_:)` (`Stores/AppModel+ServerLinks.swift`), which sets
   `addServerLink` (the sheet, hosted by `ContentView`) or `linkProblem` (the
-  alert). The format for other developers is `docs/ADD_SERVER_LINK.md`.
+  alert). The main scene has `.handlesExternalEvents(matching: [])`, because
+  SwiftUI would open one more window per link, so `openMainWindow()` opens it. A
+  link that launches the app arrives before any `openWindow` exists; the window
+  then opens when `installWindowOpener` is first called, which `MacRemoteCommands`
+  does even with no window and no menu bar icon. The format for other developers is `docs/ADD_SERVER_LINK.md`.
 - A row added from a link carries `addedFromLink` in `mcp-servers.json`, so its
   first import starts Not Shared even when it runs later than the add
   (`replaceLocalMCPBridgeTools(…, sharesNewFamily:)`).
@@ -1811,8 +1815,9 @@ Spec: DESIGN-SPEC D113 (issue #26).
   only apps that connected. `staticHeaderUseHandler` reports the first use, then
   at most one a minute; `AppModel` saves the date beside the token's ID
   (`MacRemote.connector.headerTokenUse`).
-- `replaceHeaderTokenOnSignOut()` runs before a sign-out clears anything, and
-  its failure stops the sign-out (`ConnectedAppSignOutError.tokenNotReplaced`).
+- `replaceHeaderTokenOnSignOut()` runs before `signOutApp`, `signOutAllApps`, or
+  `rotateInstanceID` clears anything, and its failure stops all of it
+  (`ConnectedAppSignOutError.tokenNotReplaced`, `instanceRotationProblem`).
   `forgetHeaderApp()` drops waiting calls, Always Allow rules, and tool choices.
 - Tests: `SingleHeaderAppTests.swift`.
 

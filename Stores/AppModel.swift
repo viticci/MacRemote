@@ -201,6 +201,8 @@ final class AppModel {
     var requestDenialReasons: [UUID: String] = [:]
     /// Settings › Security shows this inline after Reset Private Address (§2.4).
     var instanceRotationConfirmation: String?
+    /// Why the private address was not reset.
+    var instanceRotationProblem: String?
     var notificationPermissionStatus: NotificationPermissionStatus = .unknown
     /// D13: one-time inline "Allow Notifications" row after the first resolved approval.
     var shouldOfferNotificationPrompt = false
@@ -337,8 +339,10 @@ final class AppModel {
         await NetworkReadiness.waitUntilAvailable(timeout: timeout)
     }
 
-    /// Opens SwiftUI scenes by ID; installed once by `MacRemoteApp` (AppSkeletonInstaller).
-    @ObservationIgnored var windowOpener: (@MainActor (_ windowID: String) -> Void)?
+    /// Opens SwiftUI scenes by ID. The menu commands and the views install it.
+    @ObservationIgnored private var windowOpener: (@MainActor (_ windowID: String) -> Void)?
+    /// The main window was asked for before there was a way to open it.
+    @ObservationIgnored private var opensMainWindowWhenPossible = false
 
     static let serverStoppedDenialReason = "Server stopped"
     static let notificationApprovalCategoryID = "macremote.approval"
@@ -1158,6 +1162,15 @@ final class AppModel {
     }
 
     func rotateInstanceID() {
+        // This signs out every app and forgets what each may use, so the
+        // Single Header token must stop working too (D113).
+        guard !hasHeaderApp || replaceHeaderTokenOnSignOut() else {
+            instanceRotationConfirmation = nil
+            instanceRotationProblem = ConnectedAppSignOutError.tokenNotReplaced.localizedDescription
+            appendLog(level: .error, ConnectedAppSignOutError.tokenNotReplaced.localizedDescription)
+            return
+        }
+        instanceRotationProblem = nil
         let previousInstanceID = instanceID
 
         cancelGoPublicAtLaunchAttempt()
@@ -1184,10 +1197,15 @@ final class AppModel {
 
     /// Signs out every connected app. The returned counts are what actually
     /// changed, so Settings can state the consequence instead of implying it.
+    /// Nothing changes when the Single Header token can't be replaced.
     @discardableResult
-    func signOutAllApps() -> ConnectedAppSignOutResult {
+    func signOutAllApps() -> Result<ConnectedAppSignOutResult, ConnectedAppSignOutError> {
+        let headerApps = hasHeaderApp ? 1 : 0
+        guard !hasHeaderApp || replaceHeaderTokenOnSignOut() else {
+            appendLog(level: .error, ConnectedAppSignOutError.tokenNotReplaced.localizedDescription)
+            return .failure(.tokenNotReplaced)
+        }
         let summary = authCoordinator.revokeAllGrants()
-        let headerApps = replaceHeaderTokenOnSignOut() ? 1 : 0
         let deniedRequests = toolCallApprovalCoordinator?.denyAllPending() ?? 0
         approvals = []
         toolCallApprovals = toolCallApprovalCoordinator?.approvalSnapshot() ?? []
@@ -1208,7 +1226,7 @@ final class AppModel {
             alwaysAllowRules: cleared.removedRules
         )
         appendLog(level: .warning, result.logLine)
-        return result
+        return .success(result)
     }
 
     /// Test-only handles on the coordinators `installApprovalCoordinators()`
@@ -1619,6 +1637,10 @@ final class AppModel {
         guard let id = connectorHeaderToken?.clientID else { return }
         userDefaults.set(["token": id, "date": date] as [String: Any], forKey: Self.headerTokenUseKey)
         setConnectedClients(authCoordinator.connectedClientSnapshot())
+    }
+
+    private var hasHeaderApp: Bool {
+        connectorAuthMode == .singleHeaderToken && connectorHeaderToken != nil
     }
 
     /// Signing the Single Header app out means its token stops working. A new
@@ -5141,10 +5163,20 @@ final class AppModel {
                 existing.deminiaturize(nil)
             }
             existing.makeKeyAndOrderFront(nil)
+        } else if let windowOpener {
+            windowOpener(MacRemoteWindowID.main)
         } else {
-            windowOpener?(MacRemoteWindowID.main)
+            opensMainWindowWhenPossible = true
         }
         NSApp?.activate(ignoringOtherApps: true)
+    }
+
+    func installWindowOpener(_ opener: @escaping @MainActor (_ windowID: String) -> Void) {
+        windowOpener = opener
+        guard opensMainWindowWhenPossible else { return }
+        opensMainWindowWhenPossible = false
+        // After this launch step, so a window macOS restores is found first.
+        DispatchQueue.main.async { self.openMainWindow() }
     }
 
     /// Shows or hides the Dock icon to match `isDockIconEnabled` (D89).
@@ -7079,7 +7111,7 @@ enum ConnectedAppSignOutError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .appNotFound: "That app is no longer connected."
-        case .tokenNotReplaced: "MacRemote couldn't save a new token in your Keychain, so the app is still signed in. Unlock this Mac, then try again."
+        case .tokenNotReplaced: "MacRemote couldn't save a new token in your Keychain, so nothing was signed out. Unlock this Mac, then try again."
         }
     }
 }

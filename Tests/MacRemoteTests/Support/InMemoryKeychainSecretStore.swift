@@ -11,6 +11,13 @@ final class InMemoryKeychainSecretStore: KeychainSecretStoring, @unchecked Senda
     private var lockedAccounts: Set<String> = []
     private var foreignAccounts: Set<String> = []
     private let writeError: KeychainSecretStoreError?
+    private var isRefusingWrites = false
+
+    /// Refuses every write, as the login Keychain does while it is locked.
+    var refusesWrites: Bool {
+        get { lock.withLock { isRefusingWrites } }
+        set { lock.withLock { isRefusingWrites = newValue } }
+    }
 
     init(writeError: KeychainSecretStoreError? = nil) {
         self.writeError = writeError
@@ -49,7 +56,7 @@ final class InMemoryKeychainSecretStore: KeychainSecretStoring, @unchecked Senda
         if let writeError { throw writeError }
         lock.lock()
         defer { lock.unlock() }
-        if lockedAccounts.contains(account) { throw KeychainSecretStoreError.keychain(errSecAuthFailed) }
+        if isRefusingWrites || lockedAccounts.contains(account) { throw KeychainSecretStoreError.keychain(errSecAuthFailed) }
         secrets[account] = secret
     }
 
