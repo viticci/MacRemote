@@ -29,6 +29,18 @@ struct LaunchCleanupTests {
         )
     }
 
+    /// An owner who never set how long apps stay signed in gets the default
+    /// (SPEC D110); one who chose 24 hours keeps it.
+    @MainActor
+    @Test func refreshTokenLifetimeDefaultsToThirtyDaysAndKeepsASavedChoice() throws {
+        let install = try makeInstall()
+        defer { install.defaults.removePersistentDomain(forName: install.suite) }
+        #expect(makeTestAppModel(userDefaults: install.defaults, toolStore: ToolRegistryStore(fileURL: install.storeURL)).oauthRefreshTokenTTLSeconds == 2_592_000)
+
+        install.defaults.set(86_400, forKey: "MacRemote.oauthRefreshTokenTTLSeconds")
+        #expect(makeTestAppModel(userDefaults: install.defaults, toolStore: ToolRegistryStore(fileURL: install.storeURL)).oauthRefreshTokenTTLSeconds == 86_400)
+    }
+
     /// Git runs programs named in a folder's settings, so the read-only Git
     /// tools from the 1.0 Library must not keep running unasked. The change
     /// is made once: an owner who sets the tool back keeps that choice.

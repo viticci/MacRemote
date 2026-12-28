@@ -1351,7 +1351,7 @@ Single Header bypasses the browser flow but is still validated by MacRemote.
    resource, redirect URI, scope, and tool policy.
 
 Authorization codes expire within two minutes and are single use. Access tokens
-default to 15 minutes; refresh tokens default to 24 hours and rotate on use.
+default to 15 minutes; refresh tokens default to 30 days and rotate on use.
 Settings can change those defaults for newly issued tokens. Token and
 registration records are bounded and expired state is pruned.
 

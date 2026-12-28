@@ -84,7 +84,7 @@ final class OAuthCoordinator: @unchecked Sendable {
     static let pendingAuthorizationLifetime: TimeInterval = 300
     static let maxStoredAuthorizations = 64
     static let defaultAccessTokenLifetime: TimeInterval = 900
-    static let defaultRefreshTokenLifetime: TimeInterval = 86_400
+    static let defaultRefreshTokenLifetime: TimeInterval = 2_592_000
 
     private enum ClientAuthenticationMethod: String, Sendable {
         /// An app that registered itself.
@@ -319,7 +319,7 @@ final class OAuthCoordinator: @unchecked Sendable {
     private var staticHeaderTokenHash: String?
     private var staticHeaderClientName = "Single Header Client"
     private var accessTokenLifetime: TimeInterval = 900
-    private var refreshTokenLifetime: TimeInterval = 86_400
+    private var refreshTokenLifetime = OAuthCoordinator.defaultRefreshTokenLifetime
 
     init(
         clientAuthentication: OAuthClientAuthenticationPolicy = .dynamicPublicClients,

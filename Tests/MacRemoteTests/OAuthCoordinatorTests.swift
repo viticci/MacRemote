@@ -2902,7 +2902,7 @@ struct OAuthCoordinatorTests {
             "resource": resource
         ], issuer: issuer, resource: resource)
         #expect(token["expires_in"] as? Int == 900)
-        #expect(token["refresh_expires_in"] as? Int == 86_400)
+        #expect(token["refresh_expires_in"] as? Int == 2_592_000)
     }
 
     @Test func customAccessTokenLifetimeHonored() throws {
@@ -2920,7 +2920,7 @@ struct OAuthCoordinatorTests {
             now: issuedAt
         )
         #expect(issued.expiresIn == 3_600)
-        #expect(issued.refreshExpiresIn == 86_400)
+        #expect(issued.refreshExpiresIn == 2_592_000)
         #expect(
             coordinator.validateAccessToken(
                 issued.accessToken,

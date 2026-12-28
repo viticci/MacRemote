@@ -5798,7 +5798,7 @@ final class AppModel {
 
     private static func loadOAuthRefreshTokenTTLSeconds(from userDefaults: UserDefaults) -> Int {
         guard userDefaults.object(forKey: oauthRefreshTokenTTLSecondsKey) != nil else {
-            return allowedOAuthRefreshTokenTTLSeconds[0]
+            return Int(OAuthCoordinator.defaultRefreshTokenLifetime)
         }
         return clampOAuthRefreshTokenTTLSeconds(userDefaults.integer(forKey: oauthRefreshTokenTTLSecondsKey))
     }
