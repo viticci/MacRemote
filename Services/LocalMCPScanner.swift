@@ -1000,8 +1000,12 @@ struct LocalMCPScanner: Sendable {
         return candidates
     }
 
+    /// Claude Desktop's extensions (SPEC D112). One that names a server already
+    /// running on this Mac (`MCP_URL`) is reached there; any other is the
+    /// command its manifest starts. An extension's own folder may hold more
+    /// `manifest.json` files, so only the one at its top is a server to start.
     private func scanClaudeExtensions() -> [LocalMCPServerCandidate] {
-        let root = homeDirectory.appendingPathComponent("Library/Application Support/Claude/Claude Extensions", isDirectory: true)
+        let root = ClaudeExtension.root(homeDirectory: homeDirectory)
         guard FileManager.default.fileExists(atPath: root.path) else {
             return []
         }
@@ -1030,11 +1034,21 @@ struct LocalMCPScanner: Sendable {
                 ))
                 continue
             }
-            guard let server = object["server"] as? [String: Any],
-                  let mcpConfig = server["mcp_config"] as? [String: Any],
-                  let env = mcpConfig["env"] as? [String: Any],
-                  let url = env["MCP_URL"] as? String,
-                  Self.looksLikeHTTPURL(url) else {
+            guard let server = object["server"] as? [String: Any] else { continue }
+            let rawName = object["name"] as? String ?? fileURL.deletingLastPathComponent().lastPathComponent
+            let displayName = object["display_name"] as? String ?? rawName
+
+            let env = (server["mcp_config"] as? [String: Any])?["env"] as? [String: Any] ?? [:]
+            guard let url = env["MCP_URL"] as? String, Self.isLoopbackMCPURL(url) else {
+                let extensionFolder = fileURL.deletingLastPathComponent()
+                guard extensionFolder.deletingLastPathComponent().standardizedFileURL.path
+                    == root.standardizedFileURL.path else { continue }
+                candidates.append(extensionCandidate(
+                    server: server,
+                    name: rawName,
+                    displayName: displayName,
+                    manifestURL: fileURL
+                ))
                 continue
             }
 
@@ -1051,8 +1065,6 @@ struct LocalMCPScanner: Sendable {
                 ))
             }
 
-            let rawName = object["name"] as? String ?? fileURL.deletingLastPathComponent().lastPathComponent
-            let displayName = object["display_name"] as? String ?? object["name"] as? String ?? rawName
             candidates.append(Self.candidate(
                 source: "claude_extension",
                 name: Self.stableSlug(rawName),
@@ -1064,6 +1076,33 @@ struct LocalMCPScanner: Sendable {
             ))
         }
         return candidates
+    }
+
+    private func extensionCandidate(
+        server: [String: Any],
+        name: String,
+        displayName: String,
+        manifestURL: URL
+    ) -> LocalMCPServerCandidate {
+        let found = ClaudeExtension(
+            server: server,
+            manifestURL: manifestURL,
+            homeDirectory: homeDirectory,
+            isDisabled: ClaudeExtension.isDisabled(manifestURL: manifestURL, homeDirectory: homeDirectory)
+        )
+        let executable = found.command.flatMap(resolvedCommandPath)
+        return Self.candidate(
+            source: "claude_extension",
+            name: Self.stableSlug(name),
+            displayName: displayName,
+            sourcePath: manifestURL.path,
+            transport: .stdio,
+            command: executable ?? found.command,
+            args: found.args,
+            reason: found.blockedReason
+                ?? unusableCommandReason(found.command ?? "", resolved: executable, args: found.args),
+            environment: found.environment
+        )
     }
 
     private static func enumerateClaudeExtensionManifests(
@@ -1279,14 +1318,12 @@ struct LocalMCPScanner: Sendable {
             case .stdio:
                 if let commandConfig = Self.resolveCommandConfig(from: config) {
                     let resolvedCommand = resolvedCommandPath(commandConfig.command)
-                    let commandReason = resolvedCommand == nil
-                        ? "Executable not found: \(commandConfig.command)."
-                        : Self.missingInterpreterEntrypointReason(
-                            command: resolvedCommand ?? commandConfig.command,
+                    if reason == nil {
+                        reason = unusableCommandReason(
+                            commandConfig.command,
+                            resolved: resolvedCommand,
                             args: commandConfig.args
                         )
-                    if reason == nil {
-                        reason = commandReason
                     }
                     let startupTimeout = Self.numericValue(config["startup_timeout_sec"] ?? config["startupTimeoutSeconds"])
                     return Self.candidate(
@@ -1376,6 +1413,12 @@ struct LocalMCPScanner: Sendable {
 
             return MCPStdioEnvironmentVariable(name: name, value: stringValue)
         }
+    }
+
+    /// Why a configured command can't be started, or nil.
+    private func unusableCommandReason(_ command: String, resolved: String?, args: [String]) -> String? {
+        guard let resolved else { return "Executable not found: \(command)." }
+        return Self.missingInterpreterEntrypointReason(command: resolved, args: args)
     }
 
     /// Node/Python-style MCP configs launch an interpreter whose first argv

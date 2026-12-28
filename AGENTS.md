@@ -16,7 +16,7 @@ to pre-redesign patterns:
 
 - `docs/design/DESIGN-SPEC.md` — information architecture, every page's layout,
   onboarding flow, the parity mapping (§7), and the binding decision log (§1.2,
-  decisions D1–D110). When in doubt about *what* a screen does, this wins.
+  decisions D1–D114). When in doubt about *what* a screen does, this wins.
   Removing a feature is allowed when the decision log records it.
 - `docs/design/DESIGN-GUIDELINES.md` — the living rulebook: design tokens,
   component library, the Liquid Glass usage map, and the copy glossary. When in
@@ -235,6 +235,16 @@ public link stays unavailable until a manual reinstall.
   turn direct loopback into a browser-accessible endpoint.
 - Authenticate a valid MCP path before method dispatch. Unauthenticated
   GET/DELETE receives `401` discovery; authenticated GET/DELETE receives `405`.
+- `resources/read` also returns the file behind a download link MacRemote made
+  (D114): same token, expiry, and count, at most 5 MiB. Register anything that is
+  not for the model (person-only content, hidden metadata) with
+  `isForModel: false`, which it refuses. Do not add a setting that raises the
+  inline limit or drops the text `content`.
+- The Single Header token is one app in Apps (D113), under the fixed ID
+  `OAuthCoordinator.staticHeaderClientID`. Signing it out must replace the token
+  first and stop if it can't. Only a sign-out, Delete, or leaving the method
+  removes its rules and tool choices; Rotate keeps them. Count an app as
+  connected only when `hasConnected`.
 - **Dynamic OAuth is the product default sign-in method**
   (`ConnectorAuthMode.productDefault`, decision D42). A fresh install starts
   there regardless of the selected app, and an unreadable persisted value falls
@@ -271,8 +281,8 @@ public link stays unavailable until a manual reinstall.
   owner. Reconciliation removes an imported family only after every readable,
   non-manual owner disappears; an unreadable owner fails closed and preserves
   it. The MCP scanner reads the explicit config paths in `MCPConfigLocator` and
-  Claude Extension `manifest.json` files, not general Codex or Claude plugin
-  registries. One of those paths is MacRemote's own list of servers the owner
+  Claude Extension `manifest.json` files (`ClaudeExtension`, D112), not general
+  Codex or Claude plugin registries. One of those paths is MacRemote's own list of servers the owner
   added (D94, D103, `~/Library/Application Support/MacRemote/mcp-servers.json`,
   source `macremote`). Only `AddedMCPServers` writes it (owner-only, never
   through a link, never over a file it can't read); it is an ordinary owner
@@ -345,7 +355,8 @@ import on the next activation. That import lists tools and runs none; it never
 imports a CLI the owner did not add. Every MCP import, first-party or not, takes
 its turn in one queue and carries an `MCPImportIntent` (`.automatic` <
 `.signIn` < `.update` < `.add`). Only `.add` shares a family the owner does not
-have, and only when its server is on this Mac (D103); any other import whose
+have, and only when its server is on this Mac (D103) and was not added from a
+link (D112); any other import whose
 family is gone changes nothing. Every refresh of an existing family (Update,
 quiet re-import, carry-over, adoption) adds new tools Not Shared, frees an existing
 id only for the upstream tool that held it, an import the owner did not start
@@ -486,6 +497,12 @@ re-add: recreation gets a new permission epoch and cannot inherit old allowances
   and blank characters, and the list says when it holds more than is in view.
   The sign-in card names a host only for a web address
   (`redirectDestination`).
+- A `macremote://` link is untrusted input (`AddServerLink`, D112). It may only
+  fill in the Add MCP Server sheet: never save, start, contact, or share anything
+  from it, never let Return press Add Server there, and never let a second link
+  replace an open one. Refuse the whole link when any part can't be shown exactly
+  as it is; take no header or key from it. The format is a public contract:
+  `docs/ADD_SERVER_LINK.md`.
 - No surface may approve without showing the arguments or the sign-in code
   (`ApprovalRequest.verificationCode`): no Approve in notifications, no
   "approve all".

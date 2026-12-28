@@ -47,7 +47,7 @@ struct AppsView: View {
     }
 
     private var subtitle: String {
-        let all = appModel.connectedClients.count
+        let all = appModel.connectedClients.count(where: \.hasConnected)
         let active = appModel.connectedClients.count { $0.sessionState == .active }
         return active == all
             ? "\(all) connected"
@@ -180,6 +180,9 @@ private struct AppCard: View {
         switch client.sessionState {
         case .active:
             EmptyView()
+        case .awaitingSignIn where isHeaderApp:
+            StateChip("Waiting for its first request", systemImage: "hourglass", tint: .secondary)
+                .help("No app has sent the Single Header token yet.")
         case .awaitingSignIn:
             StateChip("Waiting to finish signing in", systemImage: "hourglass", role: .attention)
                 .help("Approved. Waiting for \(client.displayName) to finish signing in.")
@@ -207,6 +210,9 @@ private struct AppCard: View {
             // a chip. Details names the method either way.
             if client.authenticationMethod.isConfidential {
                 StateChip("Signs in with client secret", systemImage: "key", tint: .secondary)
+            } else if isHeaderApp {
+                StateChip("Signs in with a header", systemImage: "key", tint: .secondary)
+                    .help("Every app that sends the Single Header token shares this card. MacRemote can't tell them apart.")
             }
 
             Spacer()
@@ -232,11 +238,23 @@ private struct AppCard: View {
     /// counts and First connected live in Details. A lapsed sign-in is only
     /// renewed from the app's side, so the line says where to do it.
     private var metaLine: some View {
-        Text(client.sessionState == .expired
-            ? "Last connected \(lastConnected). To sign in again, connect to MacRemote from \(client.displayName)."
-            : "Last connected \(lastConnected)")
+        Text(connectionNote)
             .font(TypeRamp.rowDetail)
             .foregroundStyle(.secondary)
+    }
+
+    private var connectionNote: String {
+        if !client.hasConnected {
+            return "Choose what it may do now. It connects when an app sends the header from Settings › Security."
+        }
+        return client.sessionState == .expired
+            ? "Last connected \(lastConnected). To sign in again, connect to MacRemote from \(client.displayName)."
+            : "Last connected \(lastConnected)"
+    }
+
+    /// Whatever sends the Single Header token (SPEC D113).
+    private var isHeaderApp: Bool {
+        client.authenticationMethod == .headerToken
     }
 
     /// What this app gets (SPEC D96). A tool's or skill's own page chooses
@@ -276,9 +294,16 @@ private struct AppCard: View {
         rows.append(KeyValueRow("Scopes", client.scopes.joined(separator: ", ")))
         rows.append(KeyValueRow(
             "Sign-in method",
-            client.authenticationMethod.isConfidential ? "Client secret" : "Registered itself",
+            isHeaderApp ? "Single Header" : client.authenticationMethod.isConfidential ? "Client secret" : "Registered itself",
             isMachine: false
         ))
+        if isHeaderApp {
+            rows.append(KeyValueRow("Token created", firstConnected, isMachine: false))
+            if client.hasConnected {
+                rows.append(KeyValueRow("Last connected", lastConnected, isMachine: false))
+            }
+            return rows
+        }
         rows.append(KeyValueRow("First connected", firstConnected, isMachine: false))
         rows.append(KeyValueRow("Last connected", lastConnected, isMachine: false))
         rows.append(KeyValueRow("Access Tokens", String(client.activeAccessTokens), isMachine: false))
@@ -330,7 +355,9 @@ private struct AppCard: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("\(client.displayName)'s sign-in, tokens, waiting requests, and Always Allow settings are removed. It can ask to connect again anytime.")
+            Text(isHeaderApp
+                ? "The token stops working and MacRemote makes a new one, so \(client.displayName) can't connect until you give it the new header from Settings › Security. Its waiting requests and Always Allow settings are removed."
+                : "\(client.displayName)'s sign-in, tokens, waiting requests, and Always Allow settings are removed. It can ask to connect again anytime.")
         }
     }
 

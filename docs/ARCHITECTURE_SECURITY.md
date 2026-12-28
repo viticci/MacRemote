@@ -30,7 +30,10 @@ the other two are advanced options a user selects explicitly:
   up — including ChatGPT's custom MCP server and Claude's custom connector over
   the public link — cannot connect while it is active.
 - **Single Header — advanced.** The generic bearer mode for a client that can
-  attach a fixed `Authorization` header but cannot complete a sign-in.
+  attach a fixed `Authorization` header but cannot complete a sign-in. Every app
+  that has the token is one app to MacRemote, with one card in Apps, one set of
+  tools, and one set of Always Allow rules (D113). Signing it out replaces the
+  token.
 
 Choosing which app to connect never chooses a method. The app picker only
 switches the setup instructions shown; it does not write the sign-in
@@ -629,6 +632,14 @@ beyond its unguessable capability token, and is purged when the local server
 stops. The file is sent from disk in pieces, never loaded into memory whole.
 Staged files live in one folder in the temporary directory, which the app
 empties at launch.
+
+An app that is signed in can also read the file with `resources/read` on the
+link's URI (D114), for a host that can't open links to this Mac. The same token,
+expiry, and count apply, and a read uses one of the 3 downloads. It returns at
+most 5 MiB, because that answer is built in memory. Content marked for the person
+only and hidden upstream metadata are registered as not for the model
+(`isForModel`), and `resources/read` refuses them: a host gives its answer to
+the model.
 
 Large process or bridge results are bounded by the tool's 64 MiB output limit,
 even though the store can hold a larger File Transfer download.
@@ -1288,8 +1299,11 @@ not prove that an offline configured server was removed. Direct URLs,
 runtime-only Claude rows, and manual imports are not deletion evidence.
 
 The supported source set is explicit in `MCPConfigLocator`: known config files
-plus Claude Extension `manifest.json` files. One of those files is MacRemote's
-own list of servers the owner added in the app (D94,
+plus Claude Extension `manifest.json` files. From an extension MacRemote reads
+the command it would run and whether Claude has it turned on
+(`Claude Extensions Settings/<id>.json`). It doesn't use settings typed into
+Claude, so an extension that needs them can't be imported (D112). One of the
+config files is MacRemote's own list of servers the owner added in the app (D94,
 `~/Library/Application Support/MacRemote/mcp-servers.json`, source
 `macremote`). The scanner reads it like any other config, and it owns its
 servers like any other: a row there keeps a server's tools when another app
@@ -1303,6 +1317,12 @@ tools reference them by file and key path, so `tools.json` never holds them.
 The File Transfer tools cannot reach it, because MacRemote's Application
 Support folder is a protected location. Adding a server is the owner choosing
 it, so that one import starts it; a scan still never starts a command server.
+A `macremote://add-mcp-server` link (D112) is untrusted input from any app or
+website. It only fills in the Add MCP Server sheet. `AddServerLink` caps its
+size, takes no header or key, and refuses the whole link if any part would not
+show exactly. The owner still presses Add Server, Return doesn't do it for them,
+a second link can't replace the first while its sheet is open, and every tool of
+that server starts Not Shared.
 MacRemote does not crawl general
 Codex or Claude plugin registries. The one exception is the skills scanner
 (D84): `FoundSkillScanner` reads `SKILL.md` and `references/*.md` from
@@ -1378,7 +1398,9 @@ registration records are bounded and expired state is pruned.
   (`AppModel.currentOAuthClientAuthenticationPolicy`). Dynamic OAuth admits
   apps that register themselves and refuses the owner's client IDs. OAuth
   Client Secret admits only those client IDs. Single Header admits only the
-  header token: no registration and no client ID. Changing the method
+  header token: no registration and no client ID. Its rules and tool choices are
+  kept under one fixed client ID, survive a rotation, and are removed when the
+  owner signs it out, deletes the token, or leaves the method. Changing the method
   (`signOutOtherSignInMethods`) signs out every app the new method does not
   admit, with its tokens, waiting calls, and Always Allow rules, and Settings
   states what was removed. An app connected under another method by an earlier

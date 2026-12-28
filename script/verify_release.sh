@@ -166,6 +166,7 @@ plist_value() {
 [[ "$(plist_value CFBundlePackageType)" == "APPL" ]] || fail "CFBundlePackageType is not APPL"
 [[ "$(plist_value LSMinimumSystemVersion)" == "15.0" ]] || fail "minimum system version is not 15.0"
 [[ "$(plist_value CFBundleIconName)" == "AppIcon" ]] || fail "CFBundleIconName is not AppIcon, so macOS would draw the flat fallback icon"
+[[ "$(plist_value CFBundleURLTypes:0:CFBundleURLSchemes:0)" == "macremote" ]] || fail "the macremote:// link scheme is missing"
 [[ "$(plist_value MacRemoteBuildConfiguration)" == "release" ]] || fail "bundle was not staged from a release build"
 
 VERSION="$(plist_value CFBundleShortVersionString)"

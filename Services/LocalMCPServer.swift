@@ -2980,6 +2980,9 @@ final class LocalMCPServer: @unchecked Sendable {
     static let mcpStdoutCharacterLimit = mcpStdoutByteLimit
     static let mcpStderrCharacterLimit = 16_000
     static let mcpCallToolResultByteLimit = 120_000
+    /// The largest file `resources/read` returns; a larger one is downloaded
+    /// from its link. A tool's default output limit fits.
+    static let resourceReadByteLimit = 5 * 1024 * 1024
     private static let stdoutArtifactEncodedByteThreshold = 36_000
     private static let maximumJSONValidationBytes = 64 * 1024 * 1024
     private static let stdoutPreservationFailureMessage =
@@ -3327,11 +3330,13 @@ final class LocalMCPServer: @unchecked Sendable {
             )
             let userContentHandle = try registerUpstreamPreservationArtifact(
                 object: context.userOnlyPreservationJSONObject,
-                suggestedFilename: "\(outcome.toolName)-upstream-user-content.json"
+                suggestedFilename: "\(outcome.toolName)-upstream-user-content.json",
+                isForModel: false
             )
             let metadataHandle = try registerUpstreamPreservationArtifact(
                 object: context.hiddenPreservationJSONObject,
-                suggestedFilename: "\(outcome.toolName)-upstream-metadata.json"
+                suggestedFilename: "\(outcome.toolName)-upstream-metadata.json",
+                isForModel: false
             )
             var spilledResult = result
             var spilledContent = spilledResult["content"] as? [[String: Any]] ?? []
@@ -3393,7 +3398,8 @@ final class LocalMCPServer: @unchecked Sendable {
 
     private func registerUpstreamPreservationArtifact(
         object: [String: Any],
-        suggestedFilename: String
+        suggestedFilename: String,
+        isForModel: Bool = true
     ) throws -> ArtifactHandle? {
         guard !object.isEmpty else { return nil }
         let data = try JSONSerialization.checkedData(
@@ -3402,8 +3408,16 @@ final class LocalMCPServer: @unchecked Sendable {
         )
         return try artifactStore.register(
             data: data,
-            suggestedFilename: suggestedFilename
+            suggestedFilename: suggestedFilename,
+            isForModel: isForModel
         )
+    }
+
+    /// How an app gets a linked file, for the note beside the link.
+    private static func howToGet(sizeBytes: Int64) -> String {
+        sizeBytes <= Int64(resourceReadByteLimit)
+            ? "is available at the linked artifact: read its URI with resources/read, or download it"
+            : "is available at the linked artifact: download it"
     }
 
     private func artifactDescriptor(
@@ -3437,7 +3451,7 @@ final class LocalMCPServer: @unchecked Sendable {
             ],
             [
                 "type": "text",
-                "text": "Complete \(label) upstream MCP content (\(handle.sizeBytes) bytes, SHA-256 \(handle.sha256)) is available at the linked artifact.",
+                "text": "Complete \(label) upstream MCP content (\(handle.sizeBytes) bytes, SHA-256 \(handle.sha256)) \(audience == "user" ? "is available at the linked artifact" : Self.howToGet(sizeBytes: handle.sizeBytes)).",
                 "annotations": annotations
             ]
         ]
@@ -3534,7 +3548,7 @@ final class LocalMCPServer: @unchecked Sendable {
         ]
         let note: [String: Any] = [
             "type": "text",
-            "text": "\(completeness) (\(handle.sizeBytes) bytes, SHA-256 \(handle.sha256)) is available at the linked artifact."
+            "text": "\(completeness) (\(handle.sizeBytes) bytes, SHA-256 \(handle.sha256)) \(Self.howToGet(sizeBytes: handle.sizeBytes))."
         ]
         return [resourceLink, note]
     }
@@ -3733,6 +3747,9 @@ final class LocalMCPServer: @unchecked Sendable {
                 ]
             ])
         }
+        if let token = artifactToken(fromLink: uri) {
+            return artifactResource(id: id, uri: uri, token: token)
+        }
         guard Self.readableWidgetResourceURIs.contains(uri),
               let html = Self.widgetHTML else {
             return jsonRPCError(
@@ -3753,6 +3770,59 @@ final class LocalMCPServer: @unchecked Sendable {
                 ]
             ]
         ])
+    }
+
+    /// The token in a download link MacRemote made. The token alone decides:
+    /// the same app may reach this Mac at more than one address.
+    private func artifactToken(fromLink uri: String) -> String? {
+        guard let components = URLComponents(string: uri),
+              ["http", "https"].contains(components.scheme?.lowercased()),
+              components.query == nil, components.fragment == nil else { return nil }
+        return artifactToken(from: components.path)
+    }
+
+    /// `resources/read` of a `resource_link` in a tool result (SPEC D114): the
+    /// file its download link serves, under the same expiry and count.
+    private func artifactResource(id: Any?, uri: String, token: String) -> Data {
+        switch artifactStore.read(token: token, maximumBytes: Self.resourceReadByteLimit) {
+        case .contents(let data, let filename):
+            let mimeType = Self.mimeType(forFilename: filename)
+            var contents: [String: Any] = ["uri": uri, "mimeType": mimeType]
+            if let text = Self.textContents(of: data, mimeType: mimeType) {
+                contents["text"] = text
+            } else {
+                contents["blob"] = data.base64EncodedString()
+            }
+            return jsonRPCResult(id: id, result: ["contents": [contents]])
+        case .tooLarge(let sizeBytes):
+            return jsonRPCError(
+                id: id,
+                code: -32602,
+                message: "This file has \(sizeBytes) bytes, and resources/read returns at most \(Self.resourceReadByteLimit). Download it from its link instead."
+            )
+        case .notForModel:
+            return jsonRPCError(
+                id: id,
+                code: -32602,
+                message: "This file is for the person, not for the model, so resources/read doesn't return it. The person can download it from its link."
+            )
+        case nil:
+            return jsonRPCError(
+                id: id,
+                code: Self.activeProtocolContext?.isModern == true ? -32602 : -32002,
+                message: "Unknown resource: the link expired or was used up. A link lasts \(Int(ArtifactStore.defaultExpiryInterval / 60)) minutes and \(ArtifactStore.defaultMaxDownloads) downloads. Don't repeat a call that changes something just to get its output again."
+            )
+        }
+    }
+
+    /// The file as text, or nil when it has to travel as Base64: a media or
+    /// archive type, or bytes that aren't UTF-8 text.
+    private static func textContents(of data: Data, mimeType: String) -> String? {
+        let isBinaryType = mimeType != "image/svg+xml"
+            && ["image/", "audio/", "video/"].contains(where: mimeType.hasPrefix)
+            || ["application/pdf", "application/zip"].contains(mimeType)
+        guard !isBinaryType, !data.contains(0) else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
     /// `skills/list`, `skills/get`, and `resources/read` of a `skill://` URI,

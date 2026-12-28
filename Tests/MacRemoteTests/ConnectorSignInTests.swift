@@ -244,7 +244,7 @@ struct ConnectorSignInTests {
         #expect(!context.accepts(admitted, in: model))
         #expect(!context.canRenew(admitted, in: model))
         #expect(!context.canStartSignIn(admitted, in: model))
-        #expect(model.connectedClients.isEmpty)
+        #expect(model.connectedClients.allSatisfy { !$0.hasConnected })
         // The new method works, so the switch replaced the old one.
         #expect(context.accepts(try context.signIn(to: model), in: model))
     }

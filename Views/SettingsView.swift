@@ -676,7 +676,10 @@ private struct SecuritySettingsPane: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Every app's sign-in, tokens, waiting requests, and Always Allow settings are removed. Each app can ask to connect again anytime, and your public link doesn't change.")
+            Text("Every app's sign-in, tokens, waiting requests, and Always Allow settings are removed. "
+                + (appModel.connectorAuthMode == .singleHeaderToken
+                    ? "The Single Header token is replaced, so give your app the new one. Your public link doesn't change."
+                    : "Each app can ask to connect again anytime, and your public link doesn't change."))
         }
         .confirmationDialog(
             "Replace these credentials?",
@@ -722,7 +725,7 @@ private struct SecuritySettingsPane: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Any app still sending it is signed out. You can generate a new one here at any time.")
+            Text("Any app still sending it is signed out, and its Always Allow settings are removed. You can generate a new one here at any time.")
         }
     }
 
@@ -999,7 +1002,7 @@ private struct SecuritySettingsPane: View {
 
     private var headerTokenSection: some View {
         Section("Single Header Token") {
-            Text("Apps in Single Header mode sign in by sending this as one Authorization header. Rotating it signs out any app that still sends the old one.")
+            Text("Apps in Single Header mode sign in by sending this as one Authorization header. Rotating it signs out any app that still sends the old one; what you chose for it in Apps stays.")
                 .foregroundStyle(.secondary)
 
             // A token generated once used to disappear with the section when

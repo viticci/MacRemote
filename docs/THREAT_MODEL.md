@@ -658,6 +658,10 @@ a 2 GiB cap on all staged downloads together, per-route rate limiting,
 URL exposes at most that one already-approved file, and only until the token's
 downloads or expiry run out. The token is generated with `SecRandomCopyBytes`;
 path traversal in the token is rejected (`/` disallowed in the token component).
+`resources/read` returns the same file to a signed-in app that has the token, up
+to 5 MiB and under the same expiry and count (D114). It gives no access a token
+holder didn't have. It refuses content marked for the person only and hidden
+metadata, because what it returns reaches the model.
 Artifacts can contain complete Apple Notes bodies, exported metadata, drawings,
 or transcripts. Treat each URL as a short-lived secret: it includes size and
 SHA-256 for verification, is never logged with bearer credentials, and is
@@ -739,6 +743,9 @@ switch the server into a confidential-client mode that disables self-registratio
 for every client. Single Header's generated bearer is a credential, not a
 transport boundary: it must remain outside source, checked-in profiles, logs, and
 support exports, and it must be sent only to the intended MacRemote origin.
+Every app holding it is the same app to MacRemote, so an Always Allow rule for the
+Single Header app covers all of them (D113). Its card in Apps says so, and
+signing it out replaces the token.
 Because that token stays valid until it is rotated or deleted, its section is
 always visible and always removable rather than disappearing along with the mode
 that created it. ChatGPT's custom MCP server connection is a compatibility use
@@ -829,7 +836,8 @@ present in its config and is preserved; runtime-only and explicit direct-URL
 imports are not config-owned. Legacy rows without persisted ownership survive
 until explicit Refresh attaches a selected config—automatic discovery never
 infers ownership from matching endpoints. Supported sources are the explicit
-`MCPConfigLocator` paths and Claude Extension `manifest.json` files, not general
+`MCPConfigLocator` paths, Claude Extension `manifest.json` files, and Claude's
+record of which extensions are turned on, not general
 Codex or Claude plugin registries. The one exception is skills (D84, below):
 `FoundSkillScanner` reads `SKILL.md` and `references/*.md` from
 `~/.claude/skills`, `~/.codex/skills`, `~/.agents/skills`, and the newest version
@@ -1097,6 +1105,10 @@ Medium:
   limiter with structured load-shedding, timed-out children are killed by
   process group and direct pid, and numeric parsing is checked so a bad argument
   returns `invalid_argument` rather than trapping the server;
+- a `macremote://` link saving, starting, or sharing a server without the owner,
+  changing a sheet the owner is reading, or adding something the sheet did not
+  show;
+- `resources/read` returning person-only content or hidden metadata;
 - artifact tokens not expiring, exceeding the download count, or surviving
   server stop; artifact route missing its rate limit or size cap;
 - one caller exhausting the public rate limit, the connection limit, or the

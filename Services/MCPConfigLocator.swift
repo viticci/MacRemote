@@ -59,10 +59,7 @@ enum MCPConfigLocator {
     static func directoryTargets(homeDirectory: URL) -> [DirectoryTarget] {
         [
             DirectoryTarget(
-                path: homeDirectory.appendingPathComponent(
-                    "Library/Application Support/Claude/Claude Extensions",
-                    isDirectory: true
-                ),
+                path: ClaudeExtension.root(homeDirectory: homeDirectory),
                 manifestExtensionSnapshots: true,
                 manifestSnapshotLimit: 64
             ),

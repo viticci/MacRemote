@@ -130,6 +130,11 @@ final class AppModel {
     @ObservationIgnored private var mcpSignInTask: Task<Void, Never>?
     /// The HTTP server candidate a Tools page is checking on open.
     var localMCPCheckingServerID: String?
+    /// The server another app's link offers, in the Add MCP Server sheet
+    /// until the owner adds it or cancels (SPEC D112).
+    var addServerLink: AddServerLink?
+    /// Why MacRemote didn't use a link, shown once as an alert.
+    var linkProblem: String?
     /// The candidate of a server the owner just added in MacRemote (D94).
     /// The Tools page opens its page and clears this.
     var addedMCPServerCandidateID: String?
@@ -980,6 +985,11 @@ final class AppModel {
                 guard self?.approvalCoordinatorGeneration == generation else { return }
                 self?.handleRefreshTokenReuse(clientName: clientName)
             }
+        }, staticHeaderUseHandler: { [weak self] date in
+            Task { @MainActor in
+                guard self?.approvalCoordinatorGeneration == generation else { return }
+                self?.handleHeaderTokenUse(at: date)
+            }
         }, grantStore: oauthGrantStore)
         authCoordinator.updateClientAuthentication(currentOAuthClientAuthenticationPolicy)
         syncOAuthTokenLifetimes()
@@ -1177,22 +1187,22 @@ final class AppModel {
     @discardableResult
     func signOutAllApps() -> ConnectedAppSignOutResult {
         let summary = authCoordinator.revokeAllGrants()
+        let headerApps = replaceHeaderTokenOnSignOut() ? 1 : 0
         let deniedRequests = toolCallApprovalCoordinator?.denyAllPending() ?? 0
         approvals = []
         toolCallApprovals = toolCallApprovalCoordinator?.approvalSnapshot() ?? []
         notifiedAuthorizationRequestIDs.removeAll()
         notifiedToolCallRequestIDs.formIntersection(Set(toolCallApprovals.map(\.id)))
-        setConnectedClients([])
         let cleared = clientToolPermissionStore.clear()
-        clientToolPermissionSnapshot = cleared.snapshot
         appAccessSnapshot = appAccessStore.clear()
+        setConnectedClients(authCoordinator.connectedClientSnapshot())
         updateDockBadge()
 
         let result = ConnectedAppSignOutResult(
             appName: "every app",
             registrations: summary.clients,
             authorizations: summary.authorizations,
-            accessTokens: summary.accessTokens,
+            accessTokens: summary.accessTokens + headerApps,
             refreshTokens: summary.refreshTokens,
             pendingRequests: deniedRequests,
             alwaysAllowRules: cleared.removedRules
@@ -1324,6 +1334,10 @@ final class AppModel {
         guard let client = connectedClients.first(where: { $0.id == clientID }) else {
             return .failure(.appNotFound)
         }
+        let isHeaderApp = client.authenticationMethod == .headerToken
+        guard !isHeaderApp || replaceHeaderTokenOnSignOut() else {
+            return .failure(.tokenNotReplaced)
+        }
         guard let revocation = ConnectedAppSignOutResult.revoke(
             client: client,
             authCoordinator: authCoordinator,
@@ -1407,8 +1421,17 @@ final class AppModel {
     /// approving each one again on this Mac.
     func connectedAppsSignedOut(bySwitchingTo mode: ConnectorAuthMode) -> Int {
         guard mode != connectorAuthMode else { return 0 }
-        let listedClientIDs = Set(authCoordinator.connectedClientSnapshot().map(\.id))
-        return authCoordinator.clientIdentities().count { identity in
+        let listed = authCoordinator.connectedClientSnapshot()
+        let listedClientIDs = Set(listed.map(\.id))
+        // Asked about once it has connected or the owner has set it up: a
+        // look at Single Header and back loses nothing.
+        let headerApps = listed.count {
+            $0.authenticationMethod == .headerToken
+                && ($0.hasConnected
+                    || appAccessSnapshot[$0.trustID] != nil
+                    || !(clientToolPermissionSnapshot[$0.trustID] ?? []).isEmpty)
+        }
+        return headerApps + authCoordinator.clientIdentities().count { identity in
             guard listedClientIDs.contains(identity.clientID) else { return false }
             switch mode {
             case .macRemoteOAuthOnly: return identity.usesOwnerCredentials
@@ -1426,8 +1449,13 @@ final class AppModel {
     /// and kept renewing. Returns the sentence for Settings, or nil.
     private func signOutOtherSignInMethods(leaving previous: ConnectorAuthMode) -> String? {
         var sentences: [String] = []
-        if previous == .singleHeaderToken, connectorHeaderToken != nil {
-            sentences.append("The Single Header token no longer works.")
+        if previous == .singleHeaderToken {
+            let removed = forgetHeaderApp()
+            if connectorHeaderToken != nil {
+                sentences.append(removed.rules == 0
+                    ? "The Single Header token no longer works."
+                    : "The Single Header token no longer works, and \(counted(removed.rules, "Always Allow rule")) for it \(removed.rules == 1 ? "was" : "were") removed.")
+            }
         }
 
         // Which apps the new method does not admit, and how to name them.
@@ -1536,6 +1564,7 @@ final class AppModel {
         connectorHeaderTokenStore.clear()
         connectorHeaderToken = nil
         syncConnectorHeaderToken()
+        forgetHeaderApp()
         appendLog(
             level: .warning,
             "Deleted the Single Header token. Any app still sending it is signed out."
@@ -1565,7 +1594,57 @@ final class AppModel {
     private func syncConnectorHeaderToken() {
         guard let authCoordinator else { return }
         let token = connectorAuthMode == .singleHeaderToken ? connectorHeaderToken?.clientSecret : nil
-        authCoordinator.updateStaticHeaderToken(token, clientName: "Single Header Client")
+        authCoordinator.updateStaticHeaderToken(
+            token,
+            createdAt: connectorHeaderToken?.createdAt ?? Date(),
+            lastUsedAt: savedHeaderTokenUse
+        )
+        setConnectedClients(authCoordinator.connectedClientSnapshot())
+    }
+
+    // MARK: The Single Header app (SPEC D113)
+
+    private static let headerTokenUseKey = "MacRemote.connector.headerTokenUse"
+
+    /// When the current token was last used. Saved beside the token's ID, so a
+    /// new token starts as one nothing has sent yet.
+    private var savedHeaderTokenUse: Date? {
+        guard let id = connectorHeaderToken?.clientID,
+              let saved = userDefaults.dictionary(forKey: Self.headerTokenUseKey),
+              saved["token"] as? String == id else { return nil }
+        return saved["date"] as? Date
+    }
+
+    private func handleHeaderTokenUse(at date: Date) {
+        guard let id = connectorHeaderToken?.clientID else { return }
+        userDefaults.set(["token": id, "date": date] as [String: Any], forKey: Self.headerTokenUseKey)
+        setConnectedClients(authCoordinator.connectedClientSnapshot())
+    }
+
+    /// Signing the Single Header app out means its token stops working. A new
+    /// one takes its place, because this sign-in method always has one. False
+    /// when the method isn't in use, or the old token could not be replaced.
+    private func replaceHeaderTokenOnSignOut() -> Bool {
+        guard connectorAuthMode == .singleHeaderToken, let old = connectorHeaderToken else { return false }
+        generateConnectorHeaderToken()
+        guard connectorHeaderToken != old else { return false }
+        syncConnectorHeaderToken()
+        return true
+    }
+
+    /// Drops what the owner chose for the Single Header app and what it is
+    /// waiting for, so an app given a later token starts from nothing.
+    @discardableResult
+    private func forgetHeaderApp() -> (requests: Int, rules: Int) {
+        let trustID = OAuthCoordinator.staticHeaderClientID
+        let requests = toolCallApprovalCoordinator?.denyPending(clientTrustID: trustID, clientID: trustID) ?? 0
+        toolCallApprovals = toolCallApprovalCoordinator?.approvalSnapshot() ?? toolCallApprovals
+        notifiedToolCallRequestIDs.formIntersection(Set(toolCallApprovals.map(\.id)))
+        let rules = clientToolPermissionStore.removeClientTrustID(trustID).removedRules
+        appAccessSnapshot = appAccessStore.remove(trustID)
+        setConnectedClients(authCoordinator.connectedClientSnapshot())
+        updateDockBadge()
+        return (requests, rules)
     }
 
     var connectorHeaderTokenJSON: String? {
@@ -2775,11 +2854,13 @@ final class AppModel {
     /// it is what they asked for. A failed import leaves it listed with its
     /// error, like any other server. For an address, `signIn` says how
     /// MacRemote gets in; what is secret goes to the Keychain, never to the
-    /// list. Returns why it was not added, or nil.
+    /// list. `fromLink` says another app's link filled in the sheet, and then
+    /// its tools start Not Shared (D112). Returns why it was not added, or nil.
     func addMCPServer(
         name: String,
         server: AddedMCPServers.Server,
-        signIn: MCPServerSignInOptions = MCPServerSignInOptions()
+        signIn: MCPServerSignInOptions = MCPServerSignInOptions(),
+        fromLink: Bool = false
     ) -> String? {
         // A scan running now may have read the list already; adding after
         // it finishes keeps the new row from being missed.
@@ -2792,9 +2873,9 @@ final class AppModel {
         }
         do {
             if case .address(let text, _) = server {
-                try addRow(name: name, address: text, signIn: signIn)
+                try addRow(name: name, address: text, signIn: signIn, fromLink: fromLink)
             } else {
-                try addedMCPServerList.add(name: name, server: server)
+                try addedMCPServerList.add(name: name, server: server, fromLink: fromLink)
             }
         } catch {
             return error.localizedDescription
@@ -3048,7 +3129,8 @@ final class AppModel {
                     replacing: adoptedTools,
                     retiringLegacyTools: carriedIDs.union(leftoverIDs),
                     movingIDs: movedIDs,
-                    intent: intent
+                    intent: intent,
+                    sharesNewFamily: !isAddedFromLink(candidate)
                 )
                 let skills = candidate.probe?.skills ?? []
                 // Skills that could not be read stay as they were saved.
@@ -5943,7 +6025,8 @@ final class AppModel {
     /// old id goes, Always Allow included (D87). A tool new to a family that
     /// was already here starts Not Shared: the owner has not seen it. Only an
     /// `.add` intent shares the tools of a family that was not here, and only
-    /// when its server runs on this Mac (D103); an
+    /// when its server runs on this Mac (D103) and `sharesNewFamily` is true,
+    /// which it isn't for a server added from a link (D112); an
     /// Update or an `.automatic` import (one the owner did not start) shares
     /// no new tool, and an automatic one leaves the Activity line to its
     /// caller. An import passes the family it matched as `replacing`, so the
@@ -5956,7 +6039,8 @@ final class AppModel {
         replacing family: [ToolDefinition]? = nil,
         retiringLegacyTools: Set<String> = [],
         movingIDs: [String: String] = [:],
-        intent: MCPImportIntent = .add
+        intent: MCPImportIntent = .add,
+        sharesNewFamily: Bool = true
     ) throws -> MCPBridgeReplacement {
         guard let bridgeIdentity else {
             throw ToolValidationError.invalidMCPBridge("bridge identity is missing")
@@ -6061,7 +6145,7 @@ final class AppModel {
                     } else {
                         disabledToolIDs.remove(tool.id)
                     }
-                } else if isRefresh || intent != .add || tool.mcpBridgeRemoteHost != nil {
+                } else if isRefresh || intent != .add || !sharesNewFamily || tool.mcpBridgeRemoteHost != nil {
                     // Only the owner's Add of a new family shares what it
                     // brings; a tool new to a family the owner has, or from
                     // an Update or a quiet import, starts Not Shared (D86).
@@ -6959,7 +7043,11 @@ extension ConnectedAppSignOutResult {
         toolCallApprovalCoordinator: ToolCallApprovalCoordinator?,
         permissionStore: ClientToolPermissionStore
     ) -> ConnectedAppSignOutResult? {
-        guard let summary = authCoordinator.revokeClient(id: client.id) else {
+        // The Single Header app holds no OAuth grants: replacing its token,
+        // which the caller did, is what signed it out.
+        guard let summary = client.authenticationMethod == .headerToken
+            ? OAuthRevocationSummary(clients: 0, authorizations: 0, accessTokens: 1, refreshTokens: 0)
+            : authCoordinator.revokeClient(id: client.id) else {
             return nil
         }
         let deniedRequests = toolCallApprovalCoordinator?.denyPending(
@@ -6984,10 +7072,14 @@ enum ConnectedAppSignOutError: LocalizedError, Equatable {
     /// The app was already gone — a second click, or a session that lapsed out
     /// from under the list.
     case appNotFound
+    /// The Keychain would not save a new Single Header token, so the old one
+    /// still works.
+    case tokenNotReplaced
 
     var errorDescription: String? {
         switch self {
         case .appNotFound: "That app is no longer connected."
+        case .tokenNotReplaced: "MacRemote couldn't save a new token in your Keychain, so the app is still signed in. Unlock this Mac, then try again."
         }
     }
 }

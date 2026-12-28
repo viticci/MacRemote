@@ -96,6 +96,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appModel.startKeepingSignInsFresh()
     }
 
+    /// `macremote://` links (SPEC D112).
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if let url = urls.first {
+            appModel.openLink(url)
+        }
+    }
+
     /// SwiftUI puts the app back in the Dock when it is opened again from
     /// Finder or Spotlight, so a hidden Dock icon is applied again (D89),
     /// after SwiftUI's own reopen handling has run.

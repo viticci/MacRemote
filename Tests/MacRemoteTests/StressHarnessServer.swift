@@ -90,7 +90,7 @@ struct StressHarnessServerTests {
             fileTransferPolicy: FileTransferPathPolicy(homeDirectory: uploadFolder.path, allowedFolders: [uploadFolder.path])
         )
         let coordinator = OAuthCoordinator()
-        coordinator.updateStaticHeaderToken(token, clientName: "Single Header Client")
+        coordinator.updateStaticHeaderToken(token)
 
         // The stress tools are Flexible Commands, and Upload File is a
         // write, so they ask before running.

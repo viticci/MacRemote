@@ -233,6 +233,28 @@ struct AddedMCPServersTests {
     }
 
     @MainActor
+    @Test("The tools of a server added from a link start Not Shared, on a later Import too")
+    func serverFromALinkStartsNotShared() async throws {
+        let context = try AddedServersContext()
+        defer { context.tearDown() }
+        let server = try context.installMockServer(expectingToken: "t")
+
+        #expect(context.model.addMCPServer(
+            name: "Notes",
+            server: .command([server.path], environment: ["NOTES_TOKEN": "t"]),
+            fromLink: true
+        ) == nil)
+        #expect(await eventually { context.model.tools.contains { $0.id == "notes_echo" } })
+        let tool = try #require(context.model.tools.first { $0.id == "notes_echo" })
+        #expect(!context.model.isToolExposed(tool))
+
+        #expect(context.model.deleteUserTools(ids: ["notes_echo"]) == nil)
+        context.model.importLocalMCPServer(candidateID: "macremote.notes", intent: .add)
+        #expect(await eventually { context.model.tools.contains { $0.id == "notes_echo" } })
+        #expect(!context.model.isToolExposed(tool))
+    }
+
+    @MainActor
     @Test("A server in MacRemote's list keeps its tools when another app drops it, and loses them when removed here")
     func addedServerOwnsItsTools() async throws {
         let context = try AddedServersContext()

@@ -4,7 +4,8 @@ import SwiftUI
 /// instead of in another app's config. It is a command MacRemote starts, or
 /// an address, on the web or on this Mac, with the way MacRemote gets in.
 /// `AppModel.addMCPServer` writes it to MacRemote's own list, rescans, and
-/// imports it; the Tools page then opens its page.
+/// imports it; the Tools page then opens its page. Another app's link can fill
+/// it in (D112); the sheet then says so.
 struct AddMCPServerSheet: View {
     @Environment(AppModel.self) private var appModel
     @Environment(\.dismiss) private var dismiss
@@ -42,9 +43,26 @@ struct AddMCPServerSheet: View {
     @State private var existingNames: [String] = []
     @State private var error: String?
 
+    private let isFromLink: Bool
+
     /// `startsWithAddress` is for the Remote page, whose servers all have one.
     init(startsWithAddress: Bool = false) {
+        isFromLink = false
         _kind = State(initialValue: startsWithAddress ? .address : .command)
+    }
+
+    init(link: AddServerLink) {
+        isFromLink = true
+        _name = State(initialValue: link.name)
+        switch link.server {
+        case .command(let line, let environment):
+            _kind = State(initialValue: .command)
+            _commandLine = State(initialValue: line)
+            _environmentText = State(initialValue: environment)
+        case .address(let address):
+            _kind = State(initialValue: .address)
+            _address = State(initialValue: address)
+        }
     }
 
     var body: some View {
@@ -52,6 +70,10 @@ struct AddMCPServerSheet: View {
         VStack(alignment: .leading, spacing: Space.s4) {
             Text("Add MCP Server")
                 .font(TypeRamp.cardTitle)
+
+            if isFromLink {
+                linkNotice
+            }
 
             Form {
                 Section {
@@ -88,7 +110,7 @@ struct AddMCPServerSheet: View {
 
                         MachineFormField("Environment") {
                             TextField("Environment", text: $environmentText, prompt: Text("NAME=value"), axis: .vertical)
-                                .lineLimit(2...5)
+                                .lineLimit(isFromLink ? 2...20 : 2...5)
                         }
                         FormNote(
                             reading.environmentProblem
@@ -124,7 +146,9 @@ struct AddMCPServerSheet: View {
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("Add Server") { add(reading.server) }
-                    .keyboardShortcut(.defaultAction)
+                    // A link can open this sheet while the owner is typing
+                    // somewhere else, so Return doesn't add what it offers.
+                    .keyboardShortcut(isFromLink ? nil : .defaultAction)
                     .glassProminentButtonStyle()
                     .disabled(!canAdd(reading))
             }
@@ -137,6 +161,23 @@ struct AddMCPServerSheet: View {
     }
 
     // MARK: Pieces
+
+    private var linkNotice: some View {
+        Label {
+            VStack(alignment: .leading, spacing: Space.s1) {
+                Text("A link filled this in. Add the server only if you trust where the link came from.")
+                    .font(TypeRamp.rowDetail)
+                FormNote(kind == .command
+                    ? "Nothing runs until you choose Add Server. Then MacRemote runs this command on this Mac. Its tools start Not Shared."
+                    : "Nothing is contacted until you choose Add Server. Its tools start Not Shared.")
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "link")
+                .foregroundStyle(.orange)
+        }
+        .accessibilityElement(children: .combine)
+    }
 
     /// Every item that runs, one chip each, so a space inside quotes or an
     /// empty item is plain to see. There is no shell to change them.
@@ -212,7 +253,7 @@ struct AddMCPServerSheet: View {
 
     private func add(_ server: AddedMCPServers.Server?) {
         guard let server else { return }
-        if let failure = appModel.addMCPServer(name: trimmedName, server: server, signIn: signIn) {
+        if let failure = appModel.addMCPServer(name: trimmedName, server: server, signIn: signIn, fromLink: isFromLink) {
             error = failure
         } else {
             dismiss()

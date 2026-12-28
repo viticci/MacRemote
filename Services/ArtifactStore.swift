@@ -73,6 +73,16 @@ final class ArtifactStore: @unchecked Sendable {
         let sizeBytes: Int64
         let expiresAt: Date
         var remainingDownloads: Int
+        /// False for content the model must not get: `resources/read` hands
+        /// its answer to the model, so it refuses this one.
+        let isForModel: Bool
+    }
+
+    /// What `resources/read` gets for a download (SPEC D114).
+    enum ReadResult: Equatable {
+        case contents(Data, filename: String)
+        case tooLarge(sizeBytes: Int64)
+        case notForModel
     }
 
     private let lock = NSLock()
@@ -124,7 +134,7 @@ final class ArtifactStore: @unchecked Sendable {
     }
 
     /// Writes bytes into staging and makes them downloadable.
-    func register(data: Data, suggestedFilename: String) throws -> ArtifactHandle {
+    func register(data: Data, suggestedFilename: String, isForModel: Bool = true) throws -> ArtifactHandle {
         let reservation = try reserve(suggestedFilename: suggestedFilename, expectedBytes: Int64(data.count))
         do {
             try data.write(to: reservation.fileURL)
@@ -132,7 +142,7 @@ final class ArtifactStore: @unchecked Sendable {
             discard(reservation)
             throw ArtifactStoreError.stagingFailed(error.localizedDescription)
         }
-        return try commit(reservation)
+        return try commit(reservation, isForModel: isForModel)
     }
 
     /// Sets aside room for a download of about `expectedBytes` and says where
@@ -172,7 +182,7 @@ final class ArtifactStore: @unchecked Sendable {
 
     /// Makes the file written at a reservation downloadable. The hash reads
     /// the whole file, so it runs here, outside the lock.
-    func commit(_ reservation: Reservation) throws -> ArtifactHandle {
+    func commit(_ reservation: Reservation, isForModel: Bool = true) throws -> ArtifactHandle {
         let digest: (hash: String, size: Int64)
         do {
             digest = try Self.sha256HexAndSize(of: reservation.fileURL)
@@ -196,7 +206,8 @@ final class ArtifactStore: @unchecked Sendable {
                 filename: reservation.filename,
                 sizeBytes: digest.size,
                 expiresAt: clock().addingTimeInterval(expiryInterval),
-                remainingDownloads: maxDownloads
+                remainingDownloads: maxDownloads,
+                isForModel: isForModel
             )
         }
         scheduleSweepAfterExpiry()
@@ -242,6 +253,23 @@ final class ArtifactStore: @unchecked Sendable {
         entry.remainingDownloads -= 1
         entries[token] = entry
         return (entry.fileURL, entry.filename, entry.remainingDownloads)
+    }
+
+    /// The whole file, using one download. A file over `maximumBytes`, or one
+    /// that is not for the model, is refused and uses none. Nil when the
+    /// download expired, was used up, or never existed.
+    func read(token: String, maximumBytes: Int) -> ReadResult? {
+        lock.withLock {
+            let now = clock()
+            sweepLocked(now: now)
+            guard var entry = entries[token], entry.expiresAt > now, entry.remainingDownloads > 0 else { return nil }
+            guard entry.isForModel else { return .notForModel }
+            guard entry.sizeBytes <= Int64(maximumBytes) else { return .tooLarge(sizeBytes: entry.sizeBytes) }
+            guard let data = try? Data(contentsOf: entry.fileURL) else { return nil }
+            entry.remainingDownloads -= 1
+            entries[token] = entry
+            return .contents(data, filename: entry.filename)
+        }
     }
 
     /// Forgets every download and deletes its file. The staging folder itself

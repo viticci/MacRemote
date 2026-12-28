@@ -91,7 +91,7 @@ so it stays app-assignable — but **approvals never navigate** (D4).
 | `ToolsView.swift` | The Tools page (D63): an `HStack` of the source column and one page per source; filter chips, Group By, category/source/capability sections, server sections with **Open**, the Remote and On This Mac pages (D104; `effectiveSource` falls back to All MCP Servers when only one kind is left), the candidate tool preview, the All MCP Servers scan status, Scan, **Add MCP Server…** (D94), Add ▾ (Add from Library… / Add MCP Server… / Scan for MCP Servers), the Remove Server confirmation (`ServerRemovalRequest`). Multi-selection (D92): the keys and the bulk verbs act only on the selected tools drawn on the page (filter chip, search, open sections; `ToolMultiSelection.inView`), for one selected tool or many; the inspector still shows a lone selected tool whose row is out of view; a selected row's context menu offers **Share N Tools** / **Stop Sharing N Tools** / **Remove N Tools…**, ⌫ asks once, the "Remove N tools?" confirmation removes the set captured when it opened (`deleteUserTools(ids:)`), and ⌃⌘S / ⌘D / ⌘⏎ act only on a single selected tool | §5.1, D92 |
 | `ToolsSourceColumn.swift` | `ToolsSource` (persisted selection), the source list, `MCPServerLocation` and `ToolsServerGroup` (servers by where they run, only when both kinds exist; fold state in `MacRemote.tools.showsRemoteServers` and `.showsServersOnThisMac`), `MCPServerStatus` (chip + column glyph per state) | §5.1, D63, D104 |
 | `ToolsServerHeader.swift` | `ToolsPageHeader` plus the imported-server and candidate pages: Sign In…/Sign Out (D62), Refresh, sharing picker, Import, endpoint, progress, errors. `ServerMoreMenu`, shared by both pages, holds Sign In…, **Sign-In Options…** (D103), Sign Out, and **Remove Server…** (D94), each only where it works. `ServerProblemNote` puts a Sign-In Options… button under a message that names it. A server on another computer says where its tools run and when they were last checked | §5.1, D62/D63/D94/D103 |
-| `AddMCPServerSheet.swift` | Add MCP Server (D94): Name, Command \| Address, the command preview (one chip per item from `AddedMCPServers.commandItems(from:)`), optional Environment lines, inline problems. An address adds `MCPServerSignInFields`. **Add Server** calls `AppModel.addMCPServer(name:server:signIn:)`, which also refuses an address the list already has | §5.1, D94, D103 |
+| `AddMCPServerSheet.swift` | Add MCP Server (D94): Name, Command \| Address, the command preview (one chip per item from `AddedMCPServers.commandItems(from:)`), optional Environment lines, inline problems. An address adds `MCPServerSignInFields`. **Add Server** calls `AppModel.addMCPServer(name:server:signIn:)`, which also refuses an address the list already has. `init(link:)` fills it in from a `macremote://` link, shows the link notice, and takes Return off Add Server (D112) | §5.1, D94, D103, D112 |
 | `MCPServerSignIn.swift` | `MCPServerSignInFields` (the Sign-in picker and the fields of each way, bound to `MCPServerSignInOptions`), `MCPServerSignInOptionsSheet` (Sign-In Options…; Save calls `AppModel.changeMCPServerSignInOptions(candidateID:to:)`), and the form pieces both sheets share, `MachineFormField` and `FormNote` | §5.1, D103 |
 | `ToolInspector.swift` | `.inspector` — Overview; Definition owns the 1 s–24 h timeout; Shared With at the top of Overview, Activity + Test/Duplicate/Remove. With several tools selected (D92): "N tools selected", Share With… and Remove…, and "M built-in tools can't be removed." when built-in tools are selected | §5.1, D92 |
 | `SkillsView.swift` | The Skills page (D90): a fixed 300 pt column (All / Shared / Not Shared / Issues chips; toolbar Sort By and source Filter menus, `SkillsSort` / `SkillsSource`; **My Skills** first: the folder row and its skills, then Built into MacRemote / From MCP Servers / Found on This Mac) and the detail: `MySkillsOverview` (folder header, trust note, cards, the no-folder and missing-folder states), `SkillEditor` for an owner skill, `SkillReader` (the editor read-only, over `skillPreview`) for any other, `SkillPreviewPane` for a refused bridged one. Also `NewSkillSheet`, `RenameSkillSheet`, the Move to Trash confirmation, and the folder picker | §5.1a, D90 |
@@ -298,7 +298,8 @@ Approval window, and onboarding alike.
   `deleteConnectorHeaderToken()` clears the Single Header token from its Keychain
   store and revokes it at the coordinator;
   `generateConnectorHeaderTokenIfNeeded()` mints one **without** changing the
-  sign-in method (D43). The header-token store is injectable through
+  sign-in method (D43). Signing the header app out replaces the token (D113). The
+  header-token store is injectable through
   `init(connectorHeaderTokenStore:)` for tests.
 - Connected apps (D45): `signOutApp(id:)` returns
   `Result<ConnectedAppSignOutResult, ConnectedAppSignOutError>`;
@@ -1774,6 +1775,47 @@ address, on this Mac or another computer, without editing another app's config.
   `URLComponents.host` returns.
 - Tests: `Tests/MacRemoteTests/AddedMCPServersTests.swift`.
 
+## Claude extensions and add-server links (added 2026-12-28)
+
+Spec: DESIGN-SPEC D112 (issue #37).
+
+- `Services/ClaudeExtension.swift` turns an installed extension's
+  `manifest.json` into a command: it applies `platform_overrides.darwin`, fills
+  in the same folder placeholders Claude does, and resolves a relative command
+  in the extension's folder. A plain `env` value becomes a `.jsonFile` binding,
+  so `tools.json` never holds it. `blockedReason` covers an extension that is
+  turned off (`Claude Extensions Settings/<id>.json`), has no command, or uses
+  `${user_config.*}`. `LocalMCPScanner.scanClaudeExtensions` uses it unless the
+  manifest names a loopback `MCP_URL`.
+- `Services/AddServerLink.swift` parses a link and refuses what the sheet can't
+  show exactly. `AppDelegate.application(_:open:)` passes links to
+  `AppModel.openLink(_:)` (`Stores/AppModel+ServerLinks.swift`), which sets
+  `addServerLink` (the sheet, hosted by `ContentView`) or `linkProblem` (the
+  alert). The format for other developers is `docs/ADD_SERVER_LINK.md`.
+- A row added from a link carries `addedFromLink` in `mcp-servers.json`, so its
+  first import starts Not Shared even when it runs later than the add
+  (`replaceLocalMCPBridgeTools(…, sharesNewFamily:)`).
+- Both build scripts write the `macremote` scheme into `Info.plist`
+  (`CFBundleURLTypes`), and `script/verify_release.sh` checks it.
+- Tests: `ClaudeExtensionScanTests.swift`, `AddServerLinkTests.swift`,
+  `AddedMCPServersTests.swift`.
+
+## The Single Header app (added 2026-12-28)
+
+Spec: DESIGN-SPEC D113 (issue #26).
+
+- `OAuthCoordinator` keeps the header app beside its token
+  (`updateStaticHeaderToken(_:clientName:createdAt:lastUsedAt:)`) and lists it in
+  `connectedClientSnapshot()` with `authenticationMethod == .headerToken`.
+  `ConnectedClient.hasConnected` is false until a request arrives; views count
+  only apps that connected. `staticHeaderUseHandler` reports the first use, then
+  at most one a minute; `AppModel` saves the date beside the token's ID
+  (`MacRemote.connector.headerTokenUse`).
+- `replaceHeaderTokenOnSignOut()` runs before a sign-out clears anything, and
+  its failure stops the sign-out (`ConnectedAppSignOutError.tokenNotReplaced`).
+  `forgetHeaderApp()` drops waiting calls, Always Allow rules, and tool choices.
+- Tests: `SingleHeaderAppTests.swift`.
+
 ## File Transfer & artifacts (added 2026-07-05)
 
 Spec: DESIGN-SPEC decisions D22–D24, parity FT-1…FT-6. First native tool
@@ -1846,7 +1888,8 @@ backend (`ToolBackend.native`) — no subprocess.
   copy and the hash outside the lock; `resolve` (HEAD) vs `consume` (GET);
   `purgeAll()` on server stop. A GET is read from disk and sent in 256 KiB
   pieces (`FileBody`), never loaded whole. Route + `download_url`
-  injection live in `LocalMCPServer` (`artifactResponse`, `.artifact`
+  injection live in `LocalMCPServer` (`artifactResponse`, `artifactResource` for
+  `resources/read` of a link (D114), `.artifact`
   rate-limit group, `augmentStructuredContentWithArtifactDownloadURL`, applied
   only when `tool.backend == .native`).
 - MCP surface: `tools/list` returns the **entire** shared catalog in one

@@ -259,7 +259,7 @@ struct ConnectionView: View {
 
     private var subFactsLine: some View {
         let summary = appModel.toolExposureSummary
-        let appCount = appModel.connectedClients.count
+        let appCount = appModel.connectedClients.count(where: \.hasConnected)
         return HStack(spacing: Space.s2) {
             factButton(count: summary.total, label: summary.total == 1 ? "tool shared" : "tools shared") {
                 appModel.selection = .tools
@@ -477,7 +477,7 @@ private struct SetupChecklistSection: View {
         let serverRunning = appModel.serverStatus.isRunning
         let isPublic = appModel.tunnelStatus.isRunning
         let isOnItsWay = appModel.tunnelStatus.isRecovering
-        let hasApps = !appModel.connectedClients.isEmpty
+        let hasApps = appModel.connectedClients.contains(where: \.hasConnected)
 
         return [
             SetupStep(
@@ -553,7 +553,7 @@ private struct SetupChecklistSection: View {
             // has plainly finished setup before this key existed — land them on
             // the capsule/regression view, not the raw expanded first-run list.
             let isEstablishedUser = appModel.toolExposureSummary.total > 0
-                && !appModel.connectedClients.isEmpty
+                && appModel.connectedClients.contains(where: \.hasConnected)
             if allDone || isEstablishedUser {
                 withAnimation(reduceMotion ? nil : .snappy) {
                     hasGraduated = true

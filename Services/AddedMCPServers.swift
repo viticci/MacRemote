@@ -13,6 +13,9 @@ import Foundation
 /// }}
 /// ```
 ///
+/// `addedFromLink` marks a server the owner added from another app's link
+/// (`AddServerLink`): its tools start Not Shared, on a later Import too.
+///
 /// `apiKeyHeader` says that a key for this exact address is in the Keychain
 /// (`MCPServerAccessStore`) and which header carries it. The key itself is
 /// never in this file.
@@ -25,6 +28,7 @@ struct AddedMCPServers: Sendable {
     /// The discovery source of a server in this list.
     static let source = "macremote"
     static let apiKeyHeaderKey = "apiKeyHeader"
+    static let addedFromLinkKey = "addedFromLink"
 
     /// What the owner added: a command MacRemote starts, or an address, on
     /// this Mac or on another computer.
@@ -151,7 +155,7 @@ struct AddedMCPServers: Sendable {
     /// Adds one server under `name`, which becomes its config key. A name is
     /// taken when another row has the same scanner slug ("My Docs" and
     /// "my-docs" would share a server id).
-    func add(name: String, server: Server) throws {
+    func add(name: String, server: Server, fromLink: Bool = false) throws {
         var object = try load()
         var servers = object["mcpServers"] as? [String: Any] ?? [:]
         let slug = LocalMCPScanner.stableSlug(name)
@@ -161,9 +165,21 @@ struct AddedMCPServers: Sendable {
         if case .address(let url, _) = server, let listed = Self.serverName(at: url, in: servers) {
             throw Problem.duplicateAddress(serverName: listed)
         }
-        servers[name] = server.configEntry
+        var row = server.configEntry
+        if fromLink {
+            row[Self.addedFromLinkKey] = true
+        }
+        servers[name] = row
         object["mcpServers"] = servers
         try write(object)
+    }
+
+    /// Whether the owner added any of the servers named `names` from a link.
+    /// A list that can't be read counts as yes, so nothing is shared by it.
+    func isAddedFromLink(names: [String]) -> Bool {
+        guard let object = try? load() else { return true }
+        let servers = object["mcpServers"] as? [String: Any] ?? [:]
+        return names.contains { (servers[$0] as? [String: Any])?[Self.addedFromLinkKey] as? Bool == true }
     }
 
     /// Changes which header carries the saved API key of the server named
@@ -256,6 +272,21 @@ struct AddedMCPServers: Sendable {
             throw Problem.executableNotNameOrPath
         }
         return items
+    }
+
+    /// The command line that `commandItems(from:)` splits into `items`, quoted
+    /// only where it has to be.
+    static func commandLine(from items: [String]) -> String {
+        items.map { item in
+            let needsQuotes = item.isEmpty || item.contains { $0.isWhitespace || "'\"\\".contains($0) }
+            guard needsQuotes else { return item }
+            guard item.contains("'") else { return "'\(item)'" }
+            let escaped = item
+                .replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "\"", with: "\\\"")
+            return "\"\(escaped)\""
+        }
+        .joined(separator: " ")
     }
 
     /// Reads one `NAME=value` per line. Blank lines are skipped; the value is

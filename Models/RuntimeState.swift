@@ -292,8 +292,10 @@ enum ConnectedAppAuthMethod: String, Hashable, Sendable {
     case clientSecret
     case clientSecretBasic
     case clientSecretPost
+    /// Sends the one Single Header token with every request (SPEC D113).
+    case headerToken
 
-    var isConfidential: Bool { self != .none }
+    var isConfidential: Bool { self != .none && self != .headerToken }
 }
 
 /// What the app's sign-in is actually doing right now. Three states, because a
@@ -302,7 +304,8 @@ enum ConnectedAppAuthMethod: String, Hashable, Sendable {
 enum ConnectedAppSessionState: String, Hashable, Sendable {
     /// At least one live access or refresh token.
     case active
-    /// Approved, code still valid, no tokens exchanged yet.
+    /// Approved, code still valid, no tokens exchanged yet. For the Single
+    /// Header app: its token exists, and nothing has sent it yet.
     case awaitingSignIn
     /// Approved once; every token has lapsed.
     case expired
@@ -336,6 +339,12 @@ struct ConnectedClient: Identifiable, Hashable, Sendable {
     let activeRefreshTokens: Int
     let authenticationMethod: ConnectedAppAuthMethod
     let sessionState: ConnectedAppSessionState
+
+    /// False only for the Single Header app before its first request. It is in
+    /// Apps so the owner can choose what it may do, but nothing has connected.
+    var hasConnected: Bool {
+        authenticationMethod != .headerToken || sessionState == .active
+    }
 
     init(
         id: String,

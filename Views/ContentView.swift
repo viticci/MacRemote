@@ -31,6 +31,19 @@ struct ContentView: View {
             FullDiskAccessSheet(prompt: prompt)
                 .environment(appModel)
         }
+        .sheet(item: $appModel.addServerLink) { link in
+            AddMCPServerSheet(link: link)
+                .environment(appModel)
+        }
+        .alert(
+            "MacRemote can't use this link",
+            isPresented: Binding(get: { appModel.linkProblem != nil }, set: { if !$0 { appModel.linkProblem = nil } }),
+            presenting: appModel.linkProblem
+        ) { _ in
+            Button("OK") {}
+        } message: { problem in
+            Text("\(problem) Nothing was added.")
+        }
     }
 }
 

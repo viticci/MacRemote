@@ -5340,6 +5340,65 @@ struct StdoutArtifactTests {
         let download = try await getWithHeaders(url: url)
         #expect(download.statusCode == 200)
         #expect(download.data == Data(output.utf8))
+
+        // The standard way to read a resource link uses the other download.
+        func read() async throws -> [String: Any] {
+            try await postJSON(
+                url: base.appendingPathComponent("mcp/test-instance"), bearerToken: token,
+                body: ["jsonrpc": "2.0", "id": 2, "method": "resources/read", "params": ["uri": uri]]
+            ).json
+        }
+        let contents = try #require((try await read()["result"] as? [String: Any])?["contents"] as? [[String: Any]])
+        #expect(contents.count == 1)
+        #expect(contents.first?["uri"] as? String == uri)
+        #expect(contents.first?["mimeType"] as? String == "text/plain")
+        #expect(contents.first?["text"] as? String == output)
+        #expect((try await read()["error"] as? [String: Any])?["code"] as? Int == -32002)
+    }
+
+    @Test("resources/read sends media and other bytes as Base64, and refuses a file that is too large or not for the model")
+    func resourcesReadOfOtherFiles() async throws {
+        let root = try Self.makeTemporaryDirectory(prefix: "macremote-resource-read")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = ArtifactStore(rootDirectory: root)
+        let coordinator = OAuthCoordinator()
+        let server = LocalMCPServer(
+            instanceID: "test-instance", tools: [], authCoordinator: coordinator,
+            toolExecutor: ConfiguredToolExecutor(tools: [], environment: [:]), artifactStore: store
+        )
+        let port = try server.start()
+        defer { server.stop() }
+        let base = try #require(URL(string: "http://127.0.0.1:\(port)"))
+        try await waitForServerReady(base: base)
+        let token = try await authorizedAccessToken(base: base, coordinator: coordinator, server: server)
+        func read(_ data: Data, _ name: String, isForModel: Bool = true) async throws -> [String: Any] {
+            let handle = try store.register(data: data, suggestedFilename: name, isForModel: isForModel)
+            return try await postJSON(
+                url: base.appendingPathComponent("mcp/test-instance"), bearerToken: token,
+                body: ["jsonrpc": "2.0", "id": 1, "method": "resources/read",
+                       "params": ["uri": base.absoluteString + handle.artifactPath]]
+            ).json
+        }
+        func contents(_ response: [String: Any]) throws -> [String: Any] {
+            try #require(((response["result"] as? [String: Any])?["contents"] as? [[String: Any]])?.first)
+        }
+
+        for (data, name) in [(Data([0xFF, 0xD8, 1]), "a.jpg"), (Data("plain".utf8), "a.png"), (Data([0xFF]), "a.txt"), (Data([65, 0]), "a.bin")] {
+            let item = try contents(try await read(data, name))
+            #expect(item["blob"] as? String == data.base64EncodedString())
+            #expect(item["text"] == nil)
+        }
+        #expect(try contents(try await read(Data("a,b".utf8), "a.csv"))["text"] as? String == "a,b")
+
+        let largest = Data(repeating: 65, count: LocalMCPServer.resourceReadByteLimit)
+        #expect((try contents(try await read(largest, "a.txt"))["text"] as? String)?.utf8.count == largest.count)
+        let tooLarge = try #require(try await read(largest + [65], "a.txt")["error"] as? [String: Any])
+        #expect(tooLarge["code"] as? Int == -32602)
+        #expect((tooLarge["message"] as? String)?.contains("Download it") == true)
+
+        let personOnly = try #require(try await read(Data("secret".utf8), "a.json", isForModel: false)["error"] as? [String: Any])
+        #expect(personOnly["code"] as? Int == -32602)
+        #expect("\(personOnly)".contains("secret") == false)
     }
 
     @Test func diskBackedStdoutRoundTripsExactBytesChecksumAndDownloadLifecycle() async throws {
@@ -5924,6 +5983,15 @@ struct StdoutArtifactTests {
         #expect(userURI.hasPrefix("http://127.0.0.1:\(port)/artifact/"))
         #expect(metadataURI.hasPrefix("http://127.0.0.1:\(port)/artifact/"))
         #expect(Set([assistantURI, userURI, metadataURI]).count == 3)
+        // resources/read answers the model, so only the model's part is there.
+        for (uri, isReadable) in [(assistantURI, true), (userURI, false), (metadataURI, false)] {
+            let read = try await postJSON(
+                url: base.appendingPathComponent("mcp/test-instance"), bearerToken: token,
+                body: ["jsonrpc": "2.0", "id": 2, "method": "resources/read", "params": ["uri": uri]]
+            )
+            #expect((read.json["result"] != nil) == isReadable)
+            #expect(!String(decoding: read.data, as: UTF8.self).contains("user-private-data"))
+        }
 
         let content = try #require(result["content"] as? [[String: Any]])
         #expect(content.count == 5)

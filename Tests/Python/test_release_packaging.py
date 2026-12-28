@@ -155,6 +155,7 @@ class ReleasePackagingTests(unittest.TestCase):
                     "CFBundlePackageType": "APPL",
                     "LSMinimumSystemVersion": "15.0",
                     "CFBundleIconName": "AppIcon",
+                    "CFBundleURLTypes": [{"CFBundleURLSchemes": ["macremote"]}],
                     "MacRemoteBuildConfiguration": "release",
                     "CFBundleShortVersionString": "1.0",
                     "CFBundleVersion": "18",
@@ -300,6 +301,11 @@ class ReleasePackagingTests(unittest.TestCase):
             text = script.read_text()
             self.assertIn("Assets.car", text, script.name)
             self.assertIn("CFBundleIconName", text, script.name)
+
+    def test_every_bundle_opens_macremote_links(self) -> None:
+        for script in (BUILD_SCRIPT, PACKAGE_SCRIPT):
+            self.assertIn("<string>macremote</string>", script.read_text(), script.name)
+        self.assertIn("CFBundleURLTypes:0:CFBundleURLSchemes:0", VERIFY_SCRIPT.read_text())
 
     def test_build_script_replaces_a_clean_verified_staging_bundle(self) -> None:
         text = BUILD_SCRIPT.read_text()

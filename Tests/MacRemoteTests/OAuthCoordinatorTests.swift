@@ -3047,7 +3047,7 @@ struct OAuthCoordinatorTests {
 
     @Test func staticHeaderTokenAuthenticatesAcrossIssuersAndResources() throws {
         let coordinator = OAuthCoordinator()
-        coordinator.updateStaticHeaderToken("header-secret", clientName: "Single Header Client")
+        coordinator.updateStaticHeaderToken("header-secret")
 
         let context = try #require(coordinator.clientContext(
             forAccessToken: "header-secret",
@@ -3055,7 +3055,7 @@ struct OAuthCoordinatorTests {
             resource: "https://macremote.example.com/mcp"
         ))
         #expect(context.clientID == OAuthCoordinator.staticHeaderClientID)
-        #expect(context.clientName == "Single Header Client")
+        #expect(context.clientName == OAuthCoordinator.staticHeaderClientName)
         #expect(context.scopes == ["mcp:tools"])
 
         // Unlike OAuth access tokens, the static token is not bound to the

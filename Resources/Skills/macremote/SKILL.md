@@ -85,15 +85,15 @@ Only the completed result has a `reason` to read.
 ## Large results
 
 Check `structuredContent.truncatedStdout` before parsing `stdout`, even when
-`reason` is `ok`. If true, fetch `structuredContent.stdoutArtifact.uri` when
-present. The download replaces the inline output. `complete` tells you only
-whether the saved output fit within the size limit, while `reason` tells you
-if the command stopped early (`timeout` or `killed`). If the link is missing,
-check `reason` and `stderr`. Never repeat a command just to recover output.
+`reason` is `ok`. If true, get `structuredContent.stdoutArtifact.uri` when
+present: read it with `resources/read` (up to 5 MB) or download it. The file
+replaces the inline output. `complete` says only whether the saved output fit
+the size limit; `reason` says if the command stopped early (`timeout` or
+`killed`). If the link is missing, check `reason` and `stderr`. Never repeat a
+command just to recover output.
 
-Keep download links private. Anyone with the link can fetch the file without
-signing in. Links expire after 10 minutes or 3 downloads and stop working
-when the server stops.
+Keep links private: anyone with one can fetch the file without signing in. They
+stop after 10 minutes, 3 reads or downloads, or when the server stops.
 
 ## File Transfer tools
 

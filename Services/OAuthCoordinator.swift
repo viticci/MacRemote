@@ -70,6 +70,8 @@ final class OAuthCoordinator: @unchecked Sendable {
     /// Called with the app's name when a refresh token that was already used
     /// comes back and the sign-in it belongs to is ended.
     typealias RefreshTokenReuseHandler = @Sendable (String) -> Void
+    /// Reports the first use of the Single Header token, then one a minute.
+    typealias StaticHeaderUseHandler = @Sendable (Date) -> Void
 
     static let maxRegisteredClients = 64
     static let maxPendingAuthorizations = 16
@@ -285,6 +287,9 @@ final class OAuthCoordinator: @unchecked Sendable {
     /// valid for any issuer/resource this server answers for. Only the SHA-256
     /// of the token is held here.
     static let staticHeaderClientID = "macremote-header-token"
+    static let staticHeaderClientName = "Single Header App"
+    /// How often a use of the header token is reported, after the first.
+    static let staticHeaderUseInterval: TimeInterval = 60
 
     /// How long the refresh token an app just used is still answered, with
     /// the same new tokens it was given the first time. An app whose reply was
@@ -301,6 +306,7 @@ final class OAuthCoordinator: @unchecked Sendable {
     private let lock = NSLock()
     private let changeHandler: ChangeHandler?
     private let refreshTokenReuseHandler: RefreshTokenReuseHandler?
+    private let staticHeaderUseHandler: StaticHeaderUseHandler?
     private let grantStore: OAuthGrantStore?
     private var clientAuthentication: OAuthClientAuthenticationPolicy
     private var clients: [String: Client] = [:]
@@ -316,8 +322,16 @@ final class OAuthCoordinator: @unchecked Sendable {
     /// once the retry window is over: these are tokens in the clear, so a
     /// retry after a relaunch is refused instead of answered.
     private var refreshReplies: [String: (reply: [String: Any], until: Date)] = [:]
-    private var staticHeaderTokenHash: String?
-    private var staticHeaderClientName = "Single Header Client"
+    /// Whatever sends the Single Header token. MacRemote can't tell two apps
+    /// that send it apart, so it is one app in Apps (SPEC D113).
+    private struct StaticHeaderApp {
+        let tokenHash: String
+        let name: String
+        let createdAt: Date
+        var lastUsedAt: Date?
+    }
+
+    private var staticHeaderApp: StaticHeaderApp?
     private var accessTokenLifetime: TimeInterval = 900
     private var refreshTokenLifetime = OAuthCoordinator.defaultRefreshTokenLifetime
 
@@ -325,11 +339,13 @@ final class OAuthCoordinator: @unchecked Sendable {
         clientAuthentication: OAuthClientAuthenticationPolicy = .dynamicPublicClients,
         changeHandler: ChangeHandler? = nil,
         refreshTokenReuseHandler: RefreshTokenReuseHandler? = nil,
+        staticHeaderUseHandler: StaticHeaderUseHandler? = nil,
         grantStore: OAuthGrantStore? = nil
     ) {
         self.clientAuthentication = clientAuthentication
         self.changeHandler = changeHandler
         self.refreshTokenReuseHandler = refreshTokenReuseHandler
+        self.staticHeaderUseHandler = staticHeaderUseHandler
         self.grantStore = grantStore
         loadPersistedGrants()
     }
@@ -763,11 +779,20 @@ final class OAuthCoordinator: @unchecked Sendable {
 
     /// Installs (or clears, with `nil`) the Single Header bearer token. The
     /// cleartext never persists here — only its hash, compared against the
-    /// same SHA-256 digest used for OAuth access tokens.
-    func updateStaticHeaderToken(_ token: String?, clientName: String = "Single Header Client") {
+    /// same SHA-256 digest used for OAuth access tokens. `lastUsedAt` is the
+    /// last use the caller saved for this token, if any.
+    func updateStaticHeaderToken(
+        _ token: String?,
+        clientName: String = OAuthCoordinator.staticHeaderClientName,
+        createdAt: Date = Date(),
+        lastUsedAt: Date? = nil
+    ) {
         lock.withLock {
-            staticHeaderTokenHash = token.map(Self.sha256Hex)
-            staticHeaderClientName = clientName
+            let tokenHash = token.map(Self.sha256Hex)
+            guard tokenHash != staticHeaderApp?.tokenHash else { return }
+            staticHeaderApp = tokenHash.map {
+                StaticHeaderApp(tokenHash: $0, name: clientName, createdAt: createdAt, lastUsedAt: lastUsedAt)
+            }
         }
     }
 
@@ -814,14 +839,22 @@ final class OAuthCoordinator: @unchecked Sendable {
         let canonicalAcceptedResources = Set(acceptedResources.compactMap { try? Self.canonicalResourceURI($0) })
         guard !canonicalAcceptedResources.isEmpty else { return nil }
 
+        var headerUse: Date?
+        defer {
+            if let headerUse { staticHeaderUseHandler?(headerUse) }
+        }
         return lock.withLock {
             pruneExpiredTokens(now: now)
             guard let record = accessTokensByHash[tokenHash] else {
-                if let staticHeaderTokenHash, staticHeaderTokenHash == tokenHash {
+                if let app = staticHeaderApp, app.tokenHash == tokenHash {
+                    if app.lastUsedAt.map({ now.timeIntervalSince($0) >= Self.staticHeaderUseInterval }) ?? true {
+                        staticHeaderApp?.lastUsedAt = now
+                        headerUse = now
+                    }
                     return AuthenticatedClientContext(
                         clientID: Self.staticHeaderClientID,
                         clientTrustID: Self.staticHeaderClientID,
-                        clientName: staticHeaderClientName,
+                        clientName: app.name,
                         issuer: issuer,
                         resource: canonicalAcceptedResources.sorted()[0],
                         scopes: [requiredScope],
@@ -1769,8 +1802,30 @@ final class OAuthCoordinator: @unchecked Sendable {
             .sorted { $0.createdAt > $1.createdAt }
     }
 
+    /// The Single Header app as Apps lists it, from the moment its token
+    /// exists: the owner can decide what it may do before it connects.
+    private func staticHeaderClientLocked() -> ConnectedClient? {
+        staticHeaderApp.map { app in
+            ConnectedClient(
+                id: Self.staticHeaderClientID,
+                trustID: Self.staticHeaderClientID,
+                name: app.name,
+                redirectURIs: [],
+                issuer: nil,
+                resource: nil,
+                scopes: ["mcp:tools"],
+                createdAt: app.createdAt,
+                lastAuthorizedAt: app.lastUsedAt ?? app.createdAt,
+                activeAccessTokens: 0,
+                activeRefreshTokens: 0,
+                authenticationMethod: .headerToken,
+                sessionState: app.lastUsedAt == nil ? .awaitingSignIn : .active
+            )
+        }
+    }
+
     private func connectedClientSnapshotLocked(now: Date = Date()) -> [ConnectedClient] {
-        clients.values.compactMap { client in
+        let signedIn: [ConnectedClient] = clients.values.compactMap { client in
             let approvedAuthorizations = authorizations.values.filter {
                 $0.clientID == client.id && $0.status == .approved
             }
@@ -1827,7 +1882,7 @@ final class OAuthCoordinator: @unchecked Sendable {
                 sessionState: sessionState
             )
         }
-        .sorted { lhs, rhs in
+        return (signedIn + [staticHeaderClientLocked()].compactMap { $0 }).sorted { lhs, rhs in
             if lhs.sessionState != rhs.sessionState {
                 return lhs.sessionState.sortRank < rhs.sessionState.sortRank
             }

@@ -63,12 +63,12 @@ extension AppModel {
     }
 
     /// Lists the server, then saves what is secret about it in the Keychain.
-    func addRow(name: String, address text: String, signIn: MCPServerSignInOptions) throws {
+    func addRow(name: String, address text: String, signIn: MCPServerSignInOptions, fromLink: Bool) throws {
         let address = try AddedMCPServers.address(from: text, macRemoteAddresses: macRemoteAddresses)
         let access = try signIn.access()
         let header = try signIn.rowAPIKeyHeader()
         let list = addedMCPServerList
-        try list.add(name: name, server: .address(address, apiKeyHeader: header))
+        try list.add(name: name, server: .address(address, apiKeyHeader: header), fromLink: fromLink)
         do {
             try saveAccess(access, for: address)
         } catch {
