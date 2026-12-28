@@ -70,7 +70,10 @@ the helpers in `Views/DesignSystem/Compatibility.swift`
 `.softTopScrollEdge()`, `ToolbarGap()`), never the macOS 26 call itself.
 `#available` belongs only there, in `ConnectionHero.swift`, and in
 `Tokens.swift`, `DeferredSwitch.swift`, and `SecretField.swift` beside it. A new
-SF Symbol must exist on macOS 15.
+SF Symbol must exist on macOS 15. A call that macOS 26 only added a new overload
+to compiles without `#available`, but silently uses the old overload
+(`pageContainerShape()`), so compare pictures on macOS 26 or later after a UI
+change.
 
 `script/build_and_run.sh` (run/verify modes) `pkill`s the running app before
 relaunching — which also kills any child `cloudflared` tunnel. If a live tunnel
