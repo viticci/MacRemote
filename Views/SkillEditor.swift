@@ -179,7 +179,7 @@ struct SkillEditor: View {
             }
         }
         .keyboardShortcut("s", modifiers: .command)
-        .buttonStyle(.glassProminent)
+        .glassProminentButtonStyle()
         .fixedSize()
         .disabled(!editor.hasUnsavedChanges || !isWritable)
     }

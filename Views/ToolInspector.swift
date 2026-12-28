@@ -671,7 +671,7 @@ private struct ToolDefinitionEditor: View {
                             baseline = draft
                         }
                     }
-                    .buttonStyle(.glassProminent)
+                    .glassProminentButtonStyle()
                     .disabled(!isDirty)
                 }
             }
@@ -798,7 +798,7 @@ private struct NewToolEditor: View {
                             onCreated(appModel.tools.last(where: \.isUserDefined)?.id)
                         }
                     }
-                    .buttonStyle(.glassProminent)
+                    .glassProminentButtonStyle()
                 }
             }
             .padding(Space.s3)
@@ -1411,7 +1411,7 @@ struct ToolTestSheet: View {
                         .controlSize(.small)
                 }
                 Button("Run Test") { run() }
-                    .buttonStyle(.glassProminent)
+                    .glassProminentButtonStyle()
                     .disabled(isRunning || !canRun)
             }
             .padding(Space.s4)

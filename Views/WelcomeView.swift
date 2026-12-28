@@ -1091,12 +1091,12 @@ struct WelcomeView: View {
                     Button("Skip for Now", action: closeWelcome)
                     Spacer()
                     Button("Get Started") { advance(from: .welcome) }
-                        .buttonStyle(.glassProminent)
+                        .glassProminentButtonStyle()
                 case .pickTools:
                     Button("Skip — I'll add my own") { advance(from: .pickTools) }
                     Spacer()
                     Button(addToolsButtonTitle, action: addSelectedTools)
-                        .buttonStyle(.glassProminent)
+                        .glassProminentButtonStyle()
                         .disabled(selectedPresets.isEmpty)
                 case .permissions:
                     // The embedded Access Fixer carries its own verb row
@@ -1104,7 +1104,7 @@ struct WelcomeView: View {
                     if !needsFullDiskAccessPriming {
                         Spacer()
                         Button("Continue") { advance(from: .permissions) }
-                            .buttonStyle(.glassProminent)
+                            .glassProminentButtonStyle()
                     } else {
                         Spacer()
                     }
@@ -1115,7 +1115,7 @@ struct WelcomeView: View {
                 case .connectApp:
                     Spacer()
                     Button("Done", action: closeWelcome)
-                        .buttonStyle(.glassProminent)
+                        .glassProminentButtonStyle()
                 }
             }
         }
@@ -1135,23 +1135,23 @@ struct WelcomeView: View {
 
         if addressMode == .yourDomain {
             Button("Just Start Locally") { appModel.startLocalServer() }
-                .buttonStyle(.glass)
+                .glassButtonStyle()
                 .disabled(localIsDisabled)
             Button("Set Up Your Domain", action: openYourDomainSetup)
-                .buttonStyle(.glassProminent)
+                .glassProminentButtonStyle()
         } else if appModel.tunnelStatus == .unavailable {
             Button("Just Start Locally") { appModel.startLocalServer() }
-                .buttonStyle(.glassProminent)
+                .glassProminentButtonStyle()
                 .disabled(localIsDisabled)
             Button("Start Instant Link", action: startAndGoPublic)
-                .buttonStyle(.glass)
+                .glassButtonStyle()
                 .disabled(true)
         } else {
             Button("Just Start Locally") { appModel.startLocalServer() }
-                .buttonStyle(.glass)
+                .glassButtonStyle()
                 .disabled(localIsDisabled)
             Button("Start Instant Link", action: startAndGoPublic)
-                .buttonStyle(.glassProminent)
+                .glassProminentButtonStyle()
                 .disabled(!canStartAndGoPublic)
         }
     }

@@ -31,7 +31,7 @@ struct SecretField: NSViewRepresentable {
         }
         field.isAutomaticTextCompletionEnabled = false
         field.contentType = nil
-        field.allowsWritingTools = false
+        if #available(macOS 15.2, *) { field.allowsWritingTools = false }
         field.delegate = context.coordinator
         field.setAccessibilityLabel(label)
         return field

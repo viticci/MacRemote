@@ -33,12 +33,12 @@ struct RequestsView: View {
         }
         // GUIDELINES §3.3: glass buttons over scrolling content, 2+ pending
         // only. Deny All Waiting is the sole batch verb — no Approve All (D2).
-        .safeAreaBar(edge: .bottom) {
+        .bottomBar {
             if appModel.pendingRequestCount >= 2 {
                 Button("Deny All Waiting") {
                     isConfirmingDenyAll = true
                 }
-                .buttonStyle(.glass)
+                .glassButtonStyle()
                 .padding(Space.s3)
             }
         }
@@ -73,7 +73,7 @@ struct RequestsView: View {
             }
             .padding(Space.s5)
         }
-        .scrollEdgeEffectStyle(.soft, for: .top)
+        .softTopScrollEdge()
     }
 
     // MARK: - Waiting

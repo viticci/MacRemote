@@ -573,7 +573,7 @@ private struct MySkillsOverview: View {
                 Text("Pick the folder that holds your own skills, one folder each with a SKILL.md. MacRemote watches it, so what you change in any editor is what apps get. Skills already in it start Not Shared.")
             } actions: {
                 Button("Create \u{201C}\(MySkillsFolder.defaultFolderName)\u{201D} Folder", action: onCreateFolder)
-                    .buttonStyle(.glassProminent)
+                    .glassProminentButtonStyle()
                 Button("Choose Folder…", action: onChooseFolder)
                 if let folderError {
                     Text(folderError)
@@ -640,7 +640,7 @@ struct NewSkillSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button("Create Skill") { create() }
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.glassProminent)
+                    .glassProminentButtonStyle()
                     .disabled(!canCreate)
             }
         }
@@ -708,7 +708,7 @@ struct RenameSkillSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button("Rename") { rename() }
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.glassProminent)
+                    .glassProminentButtonStyle()
                     .disabled(!Skill.isValidName(name) || name == skill.name)
             }
         }

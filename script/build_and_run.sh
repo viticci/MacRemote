@@ -4,7 +4,7 @@ set -euo pipefail
 MODE="${1:-run}"
 APP_NAME="MacRemote"
 BUNDLE_ID="com.macstories.MacRemote"
-MIN_SYSTEM_VERSION="26.0"
+MIN_SYSTEM_VERSION="15.0"
 APP_VERSION="${MACREMOTE_VERSION:-1.0}"
 BUILD_VERSION="${MACREMOTE_BUILD_NUMBER:-9}"
 

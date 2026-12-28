@@ -108,7 +108,7 @@ class ReleasePackagingTests(unittest.TestCase):
         self.assertIn("for architecture in arm64 x86_64", text)
         self.assertIn('/usr/bin/vtool -arch "$architecture" -show-build', text)
         self.assertIn("$architecture slice does not target macOS", text)
-        self.assertIn("$architecture slice does not have a 26.0 deployment target", text)
+        self.assertIn("$architecture slice does not have a 15.0 deployment target", text)
 
     def test_release_app_carries_the_mit_license_notice(self) -> None:
         # The MIT License requires its notice in every copy, so the packager
@@ -153,7 +153,7 @@ class ReleasePackagingTests(unittest.TestCase):
                     "CFBundleExecutable": "MacRemote",
                     "CFBundleIdentifier": "com.macstories.MacRemote",
                     "CFBundlePackageType": "APPL",
-                    "LSMinimumSystemVersion": "26.0",
+                    "LSMinimumSystemVersion": "15.0",
                     "CFBundleIconName": "AppIcon",
                     "MacRemoteBuildConfiguration": "release",
                     "CFBundleShortVersionString": "1.0",

@@ -44,13 +44,21 @@ enum Radii {
 
 enum AppShape {
     /// Card container shape — concentric with the page container.
-    static var card: ConcentricRectangle {
-        ConcentricRectangle(corners: .concentric(minimum: .fixed(Radii.card)), isUniform: true)
+    static var card: some Shape {
+        if #available(macOS 26, *) {
+            return ConcentricRectangle(corners: .concentric(minimum: .fixed(Radii.card)), isUniform: true)
+        } else {
+            return RoundedRectangle(cornerRadius: Radii.card)
+        }
     }
 
     /// Code blocks / mono chips / inner rows.
-    static var mono: ConcentricRectangle {
-        ConcentricRectangle(corners: .concentric(minimum: .fixed(Radii.mono)), isUniform: true)
+    static var mono: some Shape {
+        if #available(macOS 26, *) {
+            return ConcentricRectangle(corners: .concentric(minimum: .fixed(Radii.mono)), isUniform: true)
+        } else {
+            return RoundedRectangle(cornerRadius: Radii.mono)
+        }
     }
 }
 

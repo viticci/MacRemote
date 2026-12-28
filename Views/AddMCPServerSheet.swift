@@ -125,7 +125,7 @@ struct AddMCPServerSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button("Add Server") { add(reading.server) }
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.glassProminent)
+                    .glassProminentButtonStyle()
                     .disabled(!canAdd(reading))
             }
         }

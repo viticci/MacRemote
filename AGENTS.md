@@ -56,10 +56,21 @@ the 26.5 SDK exists, sets `SDKROOT` to it, so it works with no environment
 setup. It replaces any `SDKROOT` the caller set. `script/package_release.sh`
 sets the same pin and stops if the 26.5 SDK is missing.
 
-`Package.swift` targets `.macOS(.v26)` / tools-version 6.2 and carries
-path-guarded CLT test-linking workarounds (harmless under Xcode). Tests use
-**Swift Testing** (`import Testing`, `@Test`, `#expect`), not XCTest. Write zero `#available` checks and no macOS-27-SDK-only APIs
-(`visibilityPriority`, `ToolbarOverflowMenu`).
+`Package.swift` targets `.macOS(.v15)` (D111) / tools-version 6.2 and carries
+path-guarded CLT test-linking workarounds (harmless under Xcode). It also
+stamps SDK 26 into the app (`sdkVersionStamp`): Command Line Tools would write
+the minimum version there, and macOS 26 would then draw the app without Liquid
+Glass. `script/verify_release.sh` checks the stamp. Tests use
+**Swift Testing** (`import Testing`, `@Test`, `#expect`), not XCTest. Use no
+macOS-27-SDK-only APIs (`visibilityPriority`, `ToolbarOverflowMenu`).
+
+macOS 26 is the design; macOS 15 gets the closest standard control. Views call
+the helpers in `Views/DesignSystem/Compatibility.swift`
+(`.glassButtonStyle()`, `.glassProminentButtonStyle()`, `.bottomBar {}`,
+`.softTopScrollEdge()`, `ToolbarGap()`), never the macOS 26 call itself.
+`#available` belongs only there, in `ConnectionHero.swift`, and in
+`Tokens.swift`, `DeferredSwitch.swift`, and `SecretField.swift` beside it. A new
+SF Symbol must exist on macOS 15.
 
 `script/build_and_run.sh` (run/verify modes) `pkill`s the running app before
 relaunching — which also kills any child `cloudflared` tunnel. If a live tunnel
@@ -112,7 +123,7 @@ public link stays unavailable until a manual reinstall.
 
 - **Liquid Glass is falsifiable.** The only `glassEffect(` call sites live inside
   `Views/ConnectionHero.swift`. Everything else uses system button styles
-  (`.glass` / `.glassProminent`), `safeAreaBar`, and standard materials. `grep -rn
+  (`.glassButtonStyle()` / `.glassProminentButtonStyle()`), `bottomBar`, and standard materials. `grep -rn
   'glassEffect(' Views` must return only ConnectionHero hits. No glass on the
   content layer (lists, forms, cards), no glass-on-glass, no `.clear` glass, no
   `ultraThinMaterial` blur imitations.
@@ -784,5 +795,5 @@ After UI changes, also re-check the falsifiable rules:
 
 ```bash
 grep -rn 'glassEffect(' Views        # only ConnectionHero.swift
-grep -rn '#available' Views Stores App   # ~none
+grep -rn '#available' Views Stores App   # only the five files named under Toolchain
 ```

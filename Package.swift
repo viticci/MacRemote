@@ -29,12 +29,22 @@ let testLinkerSettings: [LinkerSetting] = FileManager.default.fileExists(atPath:
     ])]
     : []
 
+// macOS turns Liquid Glass on only for an app whose executable says it was
+// built with the macOS 26 SDK. Command Line Tools write the deployment target
+// there instead, so name both: minimum 15.0, SDK 26.0.
+// script/verify_release.sh checks the result.
+let sdkVersionStamp: [LinkerSetting] = [.unsafeFlags(
+    ["-platform_version", "macos", "15.0", "26.0"].flatMap { ["-Xlinker", $0] }
+)]
+
 let package = Package(
     name: "MacRemote",
     platforms: [
-        // Liquid Glass UI: the app builds from source on a macOS 27 host against the
-        // 26.5 SDK (CLT's 27.0 SDK lacks the SwiftUIMacros plugin — see docs/design).
-        .macOS(.v26)
+        // The app is designed for macOS 26 and also runs on macOS 15 (SPEC D111;
+        // Views/DesignSystem/Compatibility.swift). It builds on a macOS 27 host
+        // against the 26.5 SDK (CLT's 27.0 SDK lacks the SwiftUIMacros plugin —
+        // see docs/design).
+        .macOS(.v15)
     ],
     products: [
         .executable(name: "MacRemote", targets: ["MacRemote"])
@@ -94,7 +104,8 @@ let package = Package(
                 // MacRemote's own skill, served over the MCP Skills extension
                 // (SPEC D84) as `skill://macremote/SKILL.md`.
                 .copy("Resources/Skills")
-            ]
+            ],
+            linkerSettings: sdkVersionStamp
         ),
         .testTarget(
             name: "MacRemoteTests",

@@ -137,7 +137,8 @@ private extension NSControl.ControlSize {
         case .mini: self = .mini
         case .small: self = .small
         case .large: self = .large
-        case .extraLarge: self = .extraLarge
+        case .extraLarge:
+            if #available(macOS 26, *) { self = .extraLarge } else { self = .large }
         default: self = .regular
         }
     }

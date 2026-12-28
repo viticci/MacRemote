@@ -932,7 +932,7 @@ struct ToolsView: View {
         // Rows the list has not drawn yet are estimated at this height; it
         // must match the drawn tool row, or the list jumps (ListMetrics).
         .environment(\.defaultMinListRowHeight, ListMetrics.toolRowHeight)
-        .scrollEdgeEffectStyle(.soft, for: .top)
+        .softTopScrollEdge()
         .onGeometryChange(for: Bool.self) { $0.size.width < 520 } action: {
             compactSharing = $0
         }
@@ -1026,7 +1026,7 @@ struct ToolsView: View {
             }
         }
 
-        ToolbarSpacer(.fixed)
+        ToolbarGap(isFixed: true)
 
         ToolbarItemGroup {
             Button("Update from Catalog", systemImage: "arrow.trianglehead.2.clockwise.rotate.90") {

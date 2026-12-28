@@ -697,7 +697,7 @@ struct ToolLibrarySheet: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 420)
             Button("Scan This Mac") { startScan() }
-                .buttonStyle(.glass)
+                .glassButtonStyle()
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, Space.s6)
@@ -1863,11 +1863,11 @@ struct ToolLibrarySheet: View {
                 switch selectedSetCatalogAction {
                 case .update:
                     Button("Update from Catalog") { updateSelectedSet() }
-                        .buttonStyle(.glassProminent)
+                        .glassProminentButtonStyle()
                         .keyboardShortcut(.defaultAction)
                 case .add:
                     Button(installButtonTitle) { installSelectedSet() }
-                        .buttonStyle(.glassProminent)
+                        .glassProminentButtonStyle()
                         .keyboardShortcut(.defaultAction)
                 case .current:
                     Text("All added")
@@ -1876,7 +1876,7 @@ struct ToolLibrarySheet: View {
                 }
             case .custom:
                 Button("Save") { saveCustomTool() }
-                    .buttonStyle(.glassProminent)
+                    .glassProminentButtonStyle()
                     .keyboardShortcut(.defaultAction)
             case .found:
                 Text(foundFooterCaption)
@@ -1884,7 +1884,7 @@ struct ToolLibrarySheet: View {
                     .foregroundStyle(.secondary)
                     .countText()
                 Button(addFoundButtonTitle) { commitFoundSelection() }
-                    .buttonStyle(.glassProminent)
+                    .glassProminentButtonStyle()
                     .keyboardShortcut(.defaultAction)
                     .disabled(foundSelectionCount == 0 || addedFlashCount != nil)
             case .presets:

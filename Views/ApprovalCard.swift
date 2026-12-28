@@ -130,7 +130,7 @@ struct ApprovalCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            footerRow(deny: { $0.buttonStyle(.glass) }, approve: { $0.buttonStyle(.glassProminent) })
+            footerRow(deny: { $0.glassButtonStyle() }, approve: { $0.glassProminentButtonStyle() })
         }
     }
 

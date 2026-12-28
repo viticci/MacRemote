@@ -173,7 +173,7 @@ struct MCPServerSignInOptionsSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button("Save") { save() }
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.glassProminent)
+                    .glassProminentButtonStyle()
                     .disabled(!options.canReplace(request.saved))
             }
         }

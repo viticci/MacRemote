@@ -111,7 +111,7 @@ struct ActivityView: View {
             )
         }
         .listStyle(.plain)
-        .scrollEdgeEffectStyle(.hard, for: .top)
+        .hardTopScrollEdge()
     }
 
     private var truthFooter: some View {
@@ -145,7 +145,7 @@ struct ActivityView: View {
             .help("Events foregrounds approvals, sign-ins, and tool runs")
         }
 
-        ToolbarSpacer()
+        ToolbarGap()
 
         ToolbarItemGroup {
             Button("Copy All", systemImage: "doc.on.doc") {

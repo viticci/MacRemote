@@ -164,7 +164,7 @@ plist_value() {
 [[ "$(plist_value CFBundleExecutable)" == "$APP_NAME" ]] || fail "CFBundleExecutable is not $APP_NAME"
 [[ "$(plist_value CFBundleIdentifier)" == "$BUNDLE_ID" ]] || fail "unexpected bundle identifier"
 [[ "$(plist_value CFBundlePackageType)" == "APPL" ]] || fail "CFBundlePackageType is not APPL"
-[[ "$(plist_value LSMinimumSystemVersion)" == "26.0" ]] || fail "minimum system version is not 26.0"
+[[ "$(plist_value LSMinimumSystemVersion)" == "15.0" ]] || fail "minimum system version is not 15.0"
 [[ "$(plist_value CFBundleIconName)" == "AppIcon" ]] || fail "CFBundleIconName is not AppIcon, so macOS would draw the flat fallback icon"
 [[ "$(plist_value MacRemoteBuildConfiguration)" == "release" ]] || fail "bundle was not staged from a release build"
 
@@ -216,8 +216,11 @@ for architecture in arm64 x86_64; do
   BUILD_VERSION_LOAD_COMMAND="$(/usr/bin/vtool -arch "$architecture" -show-build "$APP_BINARY" 2>/dev/null)"
   printf '%s\n' "$BUILD_VERSION_LOAD_COMMAND" | /usr/bin/grep -Eq '^[[:space:]]*platform MACOS$' \
     || fail "$architecture slice does not target macOS"
-  printf '%s\n' "$BUILD_VERSION_LOAD_COMMAND" | /usr/bin/grep -Eq '^[[:space:]]*minos 26\.0$' \
-    || fail "$architecture slice does not have a 26.0 deployment target"
+  printf '%s\n' "$BUILD_VERSION_LOAD_COMMAND" | /usr/bin/grep -Eq '^[[:space:]]*minos 15\.0$' \
+    || fail "$architecture slice does not have a 15.0 deployment target"
+  # Below 26, macOS draws the app without Liquid Glass (see Package.swift).
+  printf '%s\n' "$BUILD_VERSION_LOAD_COMMAND" | /usr/bin/grep -Eq '^[[:space:]]*sdk 26\.' \
+    || fail "$architecture slice is not stamped with the macOS 26 SDK"
 done
 
 /usr/bin/codesign --verify --strict --verbose=4 "$RESOURCE_BUNDLE" >/dev/null 2>&1 \

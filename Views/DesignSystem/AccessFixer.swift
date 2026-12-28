@@ -53,7 +53,7 @@ struct TargetRow: View {
 
             HStack(spacing: Space.s2) {
                 Button("Copy", systemImage: "doc.on.doc", action: copyAction)
-                Button("Reveal", systemImage: "finder", action: revealAction)
+                Button("Reveal", systemImage: Compatibility.finderSymbol, action: revealAction)
             }
             .controlSize(.small)
         }
@@ -344,17 +344,17 @@ struct AccessFixer: View {
             Button("Later", action: actions.later)
 
             Button("Open System Settings", action: actions.openSystemSettings)
-                .buttonStyle(.glass)
+                .glassButtonStyle()
                 .disabled(state == .checking)
 
             if state == .confirmSetup, let confirmSetup = actions.confirmSetup {
                 Button("Check Again", action: actions.checkAgain)
-                    .buttonStyle(.glass)
+                    .glassButtonStyle()
                 Button("Confirm Setup", action: confirmSetup)
-                    .buttonStyle(.glassProminent)
+                    .glassProminentButtonStyle()
             } else {
                 Button("Check Again", action: actions.checkAgain)
-                    .buttonStyle(.glassProminent)
+                    .glassProminentButtonStyle()
                     .disabled(state == .checking)
             }
         }

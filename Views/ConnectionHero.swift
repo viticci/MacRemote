@@ -54,7 +54,7 @@ struct ConnectionHero: View {
             // Wider container spacing blends the Public pill and URL capsule
             // from further apart, so the connecting neck reads as one poured
             // form with gentle shoulders instead of a pinched weld.
-            GlassEffectContainer(spacing: Space.s8) {
+            HeroGlassContainer(spacing: Space.s8) {
                 // Tighter gap between the pill and the URL capsule: a shorter
                 // span means the glass merges into a wider, gentler neck
                 // rather than a pinched taper.
@@ -86,8 +86,7 @@ struct ConnectionHero: View {
         }
         .padding(.horizontal, isCompact ? Space.s4 : Space.s5)
         .padding(.vertical, isCompact ? Space.s2 : Space.s3)
-        .glassEffect(.regular.tint(glassTint), in: .capsule)
-        .glassEffectID("hero.status", in: glassNamespace)
+        .heroGlass("hero.status", tint: glassTint, in: glassNamespace)
     }
 
     private func urlPill(_ text: String) -> some View {
@@ -101,9 +100,7 @@ struct ConnectionHero: View {
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.5), value: text)
                 .padding(.horizontal, isCompact ? Space.s4 : Space.s5)
                 .padding(.vertical, isCompact ? Space.s2 : Space.s3)
-                .glassEffect(.regular.tint(glassTint), in: .capsule)
-                .glassEffectID("hero.url", in: glassNamespace)
-                .glassEffectUnion(id: "hero.urlGroup", namespace: glassNamespace)
+                .heroGlass("hero.url", tint: glassTint, union: "hero.urlGroup", in: glassNamespace)
 
             if showsCopy {
                 copyButton
@@ -134,9 +131,7 @@ struct ConnectionHero: View {
                 .padding(.vertical, isCompact ? Space.s2 : Space.s3)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.tint(glassTint).interactive(), in: .capsule)
-        .glassEffectID("hero.copy", in: glassNamespace)
-        .glassEffectUnion(id: "hero.urlGroup", namespace: glassNamespace)
+        .heroGlass("hero.copy", tint: glassTint, isInteractive: true, union: "hero.urlGroup", in: glassNamespace)
         .help("Copy Public URL")
         .accessibilityLabel("Copy Public URL")
     }
@@ -189,43 +184,43 @@ struct ConnectionHero: View {
             switch state {
             case .off:
                 Button("Start Server", action: actions.startServer)
-                    .buttonStyle(.glassProminent)
+                    .glassProminentButtonStyle()
             case .zeroTools:
                 Button("Start Server", action: actions.startServer)
-                    .buttonStyle(.glass)
+                    .glassButtonStyle()
                     .disabled(true)
                     .help("Share at least one tool before starting the local server.")
                 Button("Open Tools", action: actions.openTools)
-                    .buttonStyle(.glassProminent)
+                    .glassProminentButtonStyle()
             case .starting:
                 EmptyView()
             case .local(_, let canGoPublic, _):
                 Button("Stop Server", action: actions.stopServer)
-                    .buttonStyle(.glass)
+                    .glassButtonStyle()
                 Button("Go Public…", action: actions.goPublic)
-                    .buttonStyle(.glassProminent)
+                    .glassProminentButtonStyle()
                     .disabled(!canGoPublic)
                     .help(canGoPublic ? "Create a public link to your shared tools" : "Cloudflare's helper isn't installed — see the Address card.")
             case .publicPending(let awaitingAddress):
                 Button("Stop Server", action: actions.stopServer)
-                    .buttonStyle(.glass)
+                    .glassButtonStyle()
                 if awaitingAddress {
                     Button("Stop Sharing", action: actions.stopSharing)
-                        .buttonStyle(.glass)
+                        .glassButtonStyle()
                 }
             case .publicRunning:
                 Button("Stop Server", action: actions.stopServer)
-                    .buttonStyle(.glass)
+                    .glassButtonStyle()
                 Button("Stop Sharing", action: actions.stopSharing)
-                    .buttonStyle(.glassProminent)
+                    .glassProminentButtonStyle()
             case .partialFailure:
                 Button("Stop Server", action: actions.stopServer)
-                    .buttonStyle(.glass)
+                    .glassButtonStyle()
                 Button("Retry", action: actions.retry)
-                    .buttonStyle(.glassProminent)
+                    .glassProminentButtonStyle()
             case .failed:
                 Button("Retry", action: actions.retry)
-                    .buttonStyle(.glassProminent)
+                    .glassProminentButtonStyle()
             }
         }
         .controlSize(isCompact ? .regular : .large)
@@ -324,5 +319,42 @@ struct ConnectionHero: View {
         case .failed: parts.append("Retry available.")
         }
         return parts.joined(separator: " ")
+    }
+}
+
+// MARK: - Glass, and its macOS 15 stand-in (SPEC D111)
+
+/// `GlassEffectContainer`, or the bare content on macOS 15.
+private struct HeroGlassContainer<Content: View>: View {
+    let spacing: CGFloat
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        if #available(macOS 26, *) {
+            GlassEffectContainer(spacing: spacing) { content }
+        } else {
+            content
+        }
+    }
+}
+
+private extension View {
+    /// One capsule of the hero's tinted glass. macOS 15 has no Liquid Glass,
+    /// so it gets a flat capsule in the same tint. Pieces that share a `union`
+    /// pour into one form.
+    func heroGlass(
+        _ id: String,
+        tint: Color,
+        isInteractive: Bool = false,
+        union: String? = nil,
+        in namespace: Namespace.ID
+    ) -> some View {
+        if #available(macOS 26, *) {
+            return glassEffect(.regular.tint(tint).interactive(isInteractive), in: .capsule)
+                .glassEffectID(id, in: namespace)
+                .glassEffectUnion(id: union, namespace: namespace)
+        } else {
+            return background(tint, in: .capsule)
+        }
     }
 }

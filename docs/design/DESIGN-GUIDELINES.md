@@ -119,6 +119,8 @@ Every component names what it replaces. `StatusPanel` (dead code), `HeaderView` 
 
 **The falsifiable rule: the only `glassEffect(` call sites in app code live inside `ConnectionHero`. If code review finds `glassEffect(` anywhere else, the design is violated.** (One component, one `GlassEffectContainer`, reused by the main window and onboarding S4–S5.)
 
+**macOS 15 (D111).** This map describes macOS 26 and later. Views reach the system calls below through `Views/DesignSystem/Compatibility.swift` (`.glassProminentButtonStyle()`, `.glassButtonStyle()`, `.bottomBar {}`, `.softTopScrollEdge()`, `.hardTopScrollEdge()`, `.extendsUnderSidebar()`, `ToolbarGap()`), which gives macOS 15 the closest standard control. Don't imitate glass there.
+
 ### Gets glass
 
 1. **`ConnectionHero`** — the app's single custom `GlassEffectContainer(spacing: Space.s8)` (32 pt); children carry `glassEffect(.regular.tint(stateColor))` + `glassEffectID(_, in:)`; the copy affordance joins via `glassEffectUnion`; transitions are the default matched-geometry morph that `glassEffectID` drives; `.interactive()` only on clickable elements. Tint = semantic status (blue/green/red), never theme.

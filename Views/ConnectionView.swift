@@ -19,7 +19,7 @@ struct ConnectionView: View {
             // The app's single backgroundExtensionEffect (GUIDELINES §3) — the
             // state-tinted wash extends under the sidebar (D5).
             ConnectionCanvasWash(role: washRole)
-                .backgroundExtensionEffect()
+                .extendsUnderSidebar()
 
             ScrollViewReader { proxy in
                 ScrollView {
@@ -44,7 +44,7 @@ struct ConnectionView: View {
                     .padding(Space.s5)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .scrollEdgeEffectStyle(.soft, for: .top)
+                .softTopScrollEdge()
                 .onChange(of: appModel.readinessRowToExpand) { _, row in
                     guard row != nil else { return }
                     withAnimation(reduceMotion ? nil : .snappy) {

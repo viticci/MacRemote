@@ -19,8 +19,10 @@ script/build_and_run.sh --build-only # build without killing a running instance 
 ```
 
 See `AGENTS.md` for why the SDK pin is mandatory (Command Line Tools: broken 27
-SDK `@State` macro + no XCTest). `Package.swift` targets `.macOS(.v26)` and
-carries path-guarded CLT test-linking workarounds.
+SDK `@State` macro + no XCTest). `Package.swift` targets `.macOS(.v15)`
+(SPEC D111), carries path-guarded CLT test-linking workarounds, and stamps SDK
+26 into the app so macOS 26 draws Liquid Glass. What macOS 15 shows instead of
+each macOS 26 control is in `Views/DesignSystem/Compatibility.swift`.
 
 **Bundled resources.** `Resources/` is no longer excluded wholesale. The app's
 own icon/favicon art (`AppIcon.icon`, `Assets.car`, `AppIcon.icns`,

@@ -112,7 +112,7 @@ struct AppsView: View {
             }
             .padding(Space.s5)
         }
-        .scrollEdgeEffectStyle(.soft, for: .top)
+        .softTopScrollEdge()
     }
 }
 
