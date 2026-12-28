@@ -2119,6 +2119,42 @@ struct OAuthCoordinatorTests {
         #expect(try #require(snapshot.last).lastAuthorizedAt > snapshot[0].lastAuthorizedAt)
     }
 
+    /// Issue #35: an app the owner approved vanished from Apps at the first
+    /// launch after its sign-in lapsed. It stays listed as expired, with the
+    /// date it last connected, and signs back in as the same app.
+    @Test func anAppWhoseSignInLapsedStaysListedAfterRelaunch() async throws {
+        let store = OAuthGrantStore(userDefaults: try isolatedOAuthDefaults())
+        let issuer = "https://macremote.example"
+        let resource = "\(issuer)/mcp"
+        let first = OAuthCoordinator(grantStore: store)
+        first.updateTokenLifetimes(access: 0, refresh: 0)
+        let app = try issueApprovedTokens(
+            coordinator: first,
+            clientName: "Claude",
+            redirectURI: "http://127.0.0.1/callback",
+            issuer: issuer,
+            resource: resource
+        )
+        let before = try #require(first.connectedClientSnapshot().first)
+        #expect(before.sessionState == .expired)
+
+        // Two relaunches: the first one drops the lapsed tokens from disk.
+        _ = OAuthCoordinator(grantStore: store)
+        let relaunched = OAuthCoordinator(grantStore: store)
+        let after = try #require(relaunched.connectedClientSnapshot().first)
+        #expect(after.id == app.clientID)
+        #expect(after.trustID == before.trustID)
+        #expect(after.sessionState == .expired)
+        #expect(after.lastAuthorizedAt > after.createdAt)
+
+        // A registration the owner never approved still isn't an app.
+        _ = try relaunched.registerClient(from: [
+            "client_name": "Stranger",
+            "redirect_uris": ["http://127.0.0.1/stranger"]
+        ])
+        #expect(relaunched.connectedClientSnapshot().map(\.id) == [app.clientID])
+    }
+
     @Test func registrationsSharingADisplayNameStayDistinctInTheSnapshot() throws {
         let coordinator = OAuthCoordinator()
         let issuer = "https://macremote.example"

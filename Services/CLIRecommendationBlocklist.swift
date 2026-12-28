@@ -28,8 +28,8 @@ enum CLIRecommendationBlocklist {
         "launchctl", "csrutil", "spctl", "nvram", "bless", "kmutil", "kextload",
         "kextunload", "systemsetup", "profiles", "softwareupdate", "startosinstall",
         "defaults",
-        // Disk & data destruction
-        "rm", "srm", "dd", "diskutil", "hdiutil", "asr",
+        // Disk & data destruction ("trasher" is FFmpeg's file corrupter, not a Trash command)
+        "rm", "srm", "dd", "diskutil", "hdiutil", "asr", "trasher",
         // Permission / trust mutation
         "chmod", "chown", "chflags", "xattr", "codesign", "notarytool", "stapler",
         // Secrets & keychains — also written catalog policy (§6.4)

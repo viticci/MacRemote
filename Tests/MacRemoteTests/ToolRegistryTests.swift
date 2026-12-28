@@ -912,7 +912,7 @@ struct ToolRegistryTests {
             ("pdftotext", "preset.pdftotext.extract"),
             ("pdfinfo", "preset.pdfinfo.info"),
             ("tesseract", "preset.tesseract.ocr"),
-            ("trasher", "preset.trasher.trash")
+            ("trash", "preset.trasher.trash")
         ]
 
         for (executable, presetID) in expected where ExecutableLocator.executablePath(named: executable) != nil {
@@ -1168,8 +1168,10 @@ struct ToolRegistryTests {
         let filesystemPresets = DefaultToolPresetCatalog.presets(in: .filesystem)
 
         #expect(filesystemPresets.isEmpty == false)
-        for preset in filesystemPresets {
+        for preset in filesystemPresets where preset != DefaultToolPresetCatalog.moveToTrash {
             #expect(destructiveBasenames.contains(URL(fileURLWithPath: preset.executablePath).lastPathComponent) == false)
+        }
+        for preset in filesystemPresets {
             if preset.mode == .commandTemplate {
                 // Move To Trash is the one deliberate `.write` template
                 // (spec §6.1 #13 — it recoverably relocates, never deletes).
@@ -1355,14 +1357,24 @@ struct ToolRegistryTests {
         #expect(adapter.category == .ai)
     }
 
-    @Test(.enabled(if: ExecutableLocator.executablePath(named: "trasher") != nil, "trasher is not installed on this Mac."))
-    func moveToTrashPresetIsRecoverableWrite() throws {
+    @Test func moveToTrashPresetIsRecoverableWrite() throws {
         let preset = try #require(DefaultToolPresetCatalog.preset(id: "preset.trasher.trash"))
         #expect(preset.name == "Move To Trash")
         #expect(preset.argumentPattern == ["{path}"])
         #expect(preset.capability == .write)
         #expect(preset.category == .filesystem)
         #expect(preset.timeoutSeconds == 10)
+
+        // macOS's command, never a program found by name (issue #39). Given
+        // an empty path, it trashes the folder it runs in and reports success.
+        #expect(preset.executablePath == "/usr/bin/trash")
+        let tool = try preset.draft.makeTool(id: preset.toolID)
+        #expect(try ToolArgumentResolver.arguments(for: tool, parameters: ["path": .string("/tmp/a b")]) == ["/tmp/a b"])
+        for path in ["", ".", "..", "notes.txt", "-v"] {
+            #expect(throws: ToolValidationError.self, "\(path)") {
+                try ToolArgumentResolver.arguments(for: tool, parameters: ["path": .string(path)])
+            }
+        }
     }
 
     @Test(.enabled(if: ExecutableLocator.executablePath(named: "pdftotext") != nil, "Poppler is not installed on this Mac."))

@@ -17,6 +17,9 @@ struct OAuthStoredClient: Codable, Equatable, Sendable {
     let createdAt: Date
     let authenticationMethod: String?
     let secretHash: String?
+    /// When it last got tokens, which outlives the tokens. Optional so a file
+    /// written before it existed still loads.
+    let lastAuthorizedAt: Date?
 
     init(
         id: String,
@@ -26,7 +29,8 @@ struct OAuthStoredClient: Codable, Equatable, Sendable {
         scopes: [String],
         createdAt: Date,
         authenticationMethod: String? = nil,
-        secretHash: String? = nil
+        secretHash: String? = nil,
+        lastAuthorizedAt: Date? = nil
     ) {
         self.id = id
         self.trustID = trustID
@@ -36,6 +40,7 @@ struct OAuthStoredClient: Codable, Equatable, Sendable {
         self.createdAt = createdAt
         self.authenticationMethod = authenticationMethod
         self.secretHash = secretHash
+        self.lastAuthorizedAt = lastAuthorizedAt
     }
 }
 

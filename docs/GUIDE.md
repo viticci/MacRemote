@@ -974,7 +974,13 @@ A card for a signed-in app has no label. Two states are marked:
 
 - **Waiting to finish signing in**: you approved it and it has not finished
   yet.
-- **Sign-in expired**: it was approved once and its sign-in has lapsed.
+- **Sign-in expired**: it was approved once and its sign-in has lapsed. To bring
+  it back, connect to MacRemote from that app again and approve it.
+
+By default, a sign-in lapses when an app doesn't use MacRemote for 24 hours. To
+keep apps signed in longer, choose **7 days** or **30 days** for **Refresh
+token** in **Settings → Security → Token lifetime**. It applies from each app's
+next sign-in or renewal.
 
 **Sign Out…** on a card removes that app's registration, sign-ins, waiting
 requests, Always Allow rules, nickname, and sharing choices, and reports what it removed. **Settings →

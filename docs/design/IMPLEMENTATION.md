@@ -701,8 +701,8 @@ section below, which is about MacRemote's *own* mark as other apps see it.
   `authenticationMethod` (`ConnectedAppAuthMethod`, mirroring the coordinator's
   stored method) and `sessionState` (`ConnectedAppSessionState`: `.active` ·
   `.awaitingSignIn` · `.expired`), both with defaults in the memberwise init so
-  existing call sites compile. `connectedClientSnapshotLocked(now:)` computes the
-  state and sorts by `sessionState.sortRank`, then last-authorized descending,
+  existing call sites compile. `connectedClientSnapshotLocked(now:)` lists every
+  approved client, live tokens or not (D108), computes the state, and sorts by `sessionState.sortRank`, then last-authorized descending,
   then name. `ToolCallApprovalCoordinator.denyPending(clientTrustID:clientID:)`
   matches by trust ID, falls back to client ID, **never** matches a display name,
   and resolves waiters outside the lock.

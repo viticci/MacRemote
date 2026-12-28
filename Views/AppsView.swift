@@ -229,9 +229,12 @@ private struct AppCard: View {
     }
 
     /// The session chip already says which state the app is in; token
-    /// counts and First connected live in Details.
+    /// counts and First connected live in Details. A lapsed sign-in is only
+    /// renewed from the app's side, so the line says where to do it.
     private var metaLine: some View {
-        Text("Last connected \(lastConnected)")
+        Text(client.sessionState == .expired
+            ? "Last connected \(lastConnected). To sign in again, connect to MacRemote from \(client.displayName)."
+            : "Last connected \(lastConnected)")
             .font(TypeRamp.rowDetail)
             .foregroundStyle(.secondary)
     }

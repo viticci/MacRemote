@@ -1147,6 +1147,15 @@ struct ToolDefinition: Identifiable, Codable, Hashable, Sendable {
         copy(permissionEpoch: permissionEpoch, capability: capability)
     }
 
+    func withCommand(executablePath: String, parameters: [ToolParameter]) -> ToolDefinition {
+        copy(
+            permissionEpoch: permissionEpoch,
+            capability: capability,
+            executablePath: executablePath,
+            parameters: parameters
+        )
+    }
+
     func withProvenance(_ provenance: ToolProvenance?) -> ToolDefinition {
         copy(permissionEpoch: permissionEpoch, capability: capability, provenance: provenance)
     }
@@ -1175,6 +1184,8 @@ struct ToolDefinition: Identifiable, Codable, Hashable, Sendable {
     private func copy(
         permissionEpoch: String,
         capability: ToolCapability,
+        executablePath: String? = nil,
+        parameters: [ToolParameter]? = nil,
         provenance: ToolProvenance?? = nil,
         mcpBridge: MCPBridgeConfiguration? = nil
     ) -> ToolDefinition {
@@ -1183,9 +1194,9 @@ struct ToolDefinition: Identifiable, Codable, Hashable, Sendable {
             permissionEpoch: permissionEpoch,
             name: name,
             summary: summary,
-            executablePath: executablePath,
+            executablePath: executablePath ?? self.executablePath,
             argumentPattern: argumentPattern,
-            parameters: parameters,
+            parameters: parameters ?? self.parameters,
             processInvocation: processInvocation,
             capability: capability,
             timeoutSeconds: timeoutSeconds,

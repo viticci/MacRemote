@@ -53,6 +53,79 @@ struct LaunchCleanupTests {
         #expect(second.tools.first?.capability == .readOnly)
     }
 
+    /// Issue #39: the Library's Move To Trash ran whatever was called
+    /// `trasher`, which on a Mac with FFmpeg is a program that corrupts files.
+    /// A saved copy moves to macOS's own command with its id, name, and
+    /// sharing, and asks again. A tool the owner made is theirs.
+    @MainActor
+    @Test func savedMoveToTrashMovesToTheMacOSCommand() throws {
+        let install = try makeInstall()
+        defer { install.defaults.removePersistentDomain(forName: install.suite) }
+        let trasher = install.storeURL.deletingLastPathComponent().appendingPathComponent("trasher").path
+        try Data("#!/bin/sh\nexit 1\n".utf8).write(to: URL(fileURLWithPath: trasher))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: trasher)
+        func tool(id: String, name: String) -> ToolDefinition {
+            ToolDefinition(
+                id: id,
+                name: name,
+                summary: "Move a file to the Trash.",
+                executablePath: trasher,
+                argumentPattern: ["{path}"],
+                parameters: [ToolParameter(name: "path", title: "Path", kind: .string, maximumLength: 1024)],
+                capability: .write,
+                timeoutSeconds: 10,
+                outputByteLimit: 256 * 1024,
+                origin: .userDefined
+            )
+        }
+        #expect(DefaultToolPresetCatalog.moveToTrash.toolID == "trasher_trash")
+        let saved = tool(id: "trasher_trash", name: "My Trash")
+        let own = tool(id: "custom_trash", name: "Custom Trash")
+        try JSONEncoder().encode([saved, own]).write(to: install.storeURL)
+        ClientToolPermissionStore(userDefaults: install.defaults)
+            .setAllowed(true, clientTrustID: "trust-1", tools: [saved, own])
+
+        for _ in 1...2 {
+            let model = makeTestAppModel(userDefaults: install.defaults, toolStore: ToolRegistryStore(fileURL: install.storeURL))
+            let moved = try #require(model.tools.first { $0.id == saved.id })
+            #expect(moved.executablePath == "/usr/bin/trash")
+            #expect(moved.name == "My Trash")
+            #expect(model.isToolExposed(moved))
+            let grants = ClientToolPermissionStore(userDefaults: install.defaults)
+            #expect(!grants.isAllowed(clientTrustID: "trust-1", tool: moved))
+            #expect(model.tools.first { $0.id == own.id }?.executablePath == trasher)
+        }
+        let onDisk = try ToolRegistryStore(fileURL: install.storeURL).loadUserDefinedToolsReport().tools
+        #expect(onDisk.first { $0.id == saved.id }?.executablePath == "/usr/bin/trash")
+    }
+
+    /// The same repair when FFmpeg is gone, so the saved row can't run at all.
+    @MainActor
+    @Test func savedMoveToTrashIsRepairedAfterItsProgramIsRemoved() throws {
+        let install = try makeInstall()
+        defer { install.defaults.removePersistentDomain(forName: install.suite) }
+        let saved = ToolDefinition(
+            id: "trasher_trash",
+            name: "Move To Trash",
+            summary: "Move a file to the Trash.",
+            executablePath: "/nonexistent/trasher",
+            argumentPattern: ["{path}"],
+            parameters: [ToolParameter(name: "path", title: "Path", kind: .string)],
+            capability: .write,
+            timeoutSeconds: 10,
+            outputByteLimit: 256 * 1024,
+            origin: .userDefined
+        )
+        try JSONEncoder().encode([saved]).write(to: install.storeURL)
+
+        let model = makeTestAppModel(userDefaults: install.defaults, toolStore: ToolRegistryStore(fileURL: install.storeURL))
+        let repaired = try #require(model.tools.first { $0.id == saved.id })
+        #expect(model.isToolExposed(repaired))
+        let onDisk = try ToolRegistryStore(fileURL: install.storeURL).loadUserDefinedToolsReport()
+        #expect(onDisk.tools.first?.executablePath == "/usr/bin/trash")
+        #expect(onDisk.issues.isEmpty)
+    }
+
     /// SPEC D88: a saved Flexible Command for one of the six retired CLIs lost
     /// the argument rules that limited it, so an Always Allow granted before
     /// must stop applying. The tool keeps its id, command, and sharing; a

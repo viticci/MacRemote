@@ -118,6 +118,9 @@ final class OAuthCoordinator: @unchecked Sendable {
         let createdAt: Date
         let authenticationMethod: ClientAuthenticationMethod
         let secretHash: String?
+        /// When it last got tokens. Kept with the client, so the Apps list
+        /// can still say it once the tokens are gone.
+        var lastAuthorizedAt: Date?
 
         init(
             id: String,
@@ -127,7 +130,8 @@ final class OAuthCoordinator: @unchecked Sendable {
             scopes: Set<String>,
             createdAt: Date,
             authenticationMethod: ClientAuthenticationMethod = .none,
-            secretHash: String? = nil
+            secretHash: String? = nil,
+            lastAuthorizedAt: Date? = nil
         ) {
             self.id = id
             self.trustID = trustID
@@ -137,6 +141,7 @@ final class OAuthCoordinator: @unchecked Sendable {
             self.createdAt = createdAt
             self.authenticationMethod = authenticationMethod
             self.secretHash = secretHash
+            self.lastAuthorizedAt = lastAuthorizedAt
         }
 
         init(stored: OAuthStoredClient) {
@@ -153,6 +158,7 @@ final class OAuthCoordinator: @unchecked Sendable {
                 self.authenticationMethod = .none
             }
             self.secretHash = stored.secretHash
+            self.lastAuthorizedAt = stored.lastAuthorizedAt
             // DCR metadata is attacker supplied and is not proof of app
             // identity. Migrate every old metadata-derived dynamic trust ID to
             // a client-registration identity. This deliberately makes legacy
@@ -176,7 +182,8 @@ final class OAuthCoordinator: @unchecked Sendable {
                 scopes: scopes.sorted(),
                 createdAt: createdAt,
                 authenticationMethod: authenticationMethod == .none ? nil : authenticationMethod.rawValue,
-                secretHash: secretHash
+                secretHash: secretHash,
+                lastAuthorizedAt: lastAuthorizedAt
             )
         }
 
@@ -189,7 +196,8 @@ final class OAuthCoordinator: @unchecked Sendable {
                 scopes: scopes,
                 createdAt: createdAt,
                 authenticationMethod: authenticationMethod,
-                secretHash: secretHash
+                secretHash: secretHash,
+                lastAuthorizedAt: lastAuthorizedAt
             )
         }
 
@@ -202,7 +210,8 @@ final class OAuthCoordinator: @unchecked Sendable {
                 scopes: scopes.union(newScopes),
                 createdAt: createdAt,
                 authenticationMethod: authenticationMethod,
-                secretHash: secretHash
+                secretHash: secretHash,
+                lastAuthorizedAt: lastAuthorizedAt
             )
         }
     }
@@ -1155,6 +1164,7 @@ final class OAuthCoordinator: @unchecked Sendable {
             signInID: signInID,
             replacedTokenHash: replacedTokenHash
         )
+        clients[clientID]?.lastAuthorizedAt = now
         try persistGrantSnapshotLocked()
 
         return [
@@ -1767,13 +1777,11 @@ final class OAuthCoordinator: @unchecked Sendable {
             let accessRecords = accessTokensByHash.values.filter { $0.clientID == client.id }
             let refreshRecords = refreshTokensByHash.values.filter { $0.clientID == client.id }
 
-            // Known gap: a client that registered but never got an approval is
-            // invisible here, so the Apps list cannot sign it out individually.
-            // Settings › Sign Out All Apps still clears it. Deliberate — the
-            // Apps list shows apps the user actually let in.
-            guard !approvedAuthorizations.isEmpty || !accessRecords.isEmpty || !refreshRecords.isEmpty else {
-                return nil
-            }
+            // Every app the owner let in stays listed until it is signed out,
+            // also after its tokens lapsed and MacRemote relaunched (SPEC
+            // D108). A client that registered but was never approved is not
+            // an app, so it is left out; Sign Out All Apps clears it.
+            guard approvedClientIDs.contains(client.id) else { return nil }
 
             let issuer = accessRecords.first?.issuer ?? refreshRecords.first?.issuer ?? approvedAuthorizations.first?.issuer
             let resource = accessRecords.first?.resource ?? refreshRecords.first?.resource ?? approvedAuthorizations.first?.resource
@@ -1783,7 +1791,7 @@ final class OAuthCoordinator: @unchecked Sendable {
                     .union(refreshRecords.flatMap(\.scopes))
                     .union(approvedAuthorizations.flatMap(\.scopes))
             )
-            let dateCandidates = [client.createdAt] +
+            let dateCandidates = [client.createdAt, client.lastAuthorizedAt ?? client.createdAt] +
                 approvedAuthorizations.map(\.createdAt) +
                 accessRecords.map(\.issuedAt) +
                 refreshRecords.map(\.issuedAt)
@@ -1875,6 +1883,12 @@ final class OAuthCoordinator: @unchecked Sendable {
         // also saved never-approved registrations cannot tell them apart from
         // an approved app whose tokens have lapsed, so both are kept.
         approvedClientIDs = Set(clients.keys)
+        // A file from a build that didn't save the date still has it on each
+        // token, lapsed ones included, until this launch drops those.
+        for token in snapshot.accessTokens + snapshot.refreshTokens {
+            guard let client = clients[token.clientID] else { continue }
+            clients[token.clientID]?.lastAuthorizedAt = max(client.lastAuthorizedAt ?? token.issuedAt, token.issuedAt)
+        }
 
         // Tokens saved before sign-ins were tracked name none. Each such app
         // gets one ID for all of them, so its next refresh joins the scheme.

@@ -1207,21 +1207,52 @@ enum DefaultToolPresetCatalog {
             ))
         }
 
-        if let trasher = ExecutableLocator.executablePath(named: "trasher") {
-            presets.append(DefaultToolPreset(
-                id: "preset.trasher.trash",
-                name: "Move To Trash",
-                summary: "Move a file or folder to the macOS Trash instead of deleting it permanently.",
-                executablePath: trasher,
-                argumentPattern: ["{path}"],
-                capability: .write,
-                category: .filesystem,
-                timeoutSeconds: 10,
-                outputLimitKB: 256
-            ))
-        }
+        presets.append(moveToTrash)
 
         return presets
+    }
+
+    /// Runs the command that comes with macOS, by its exact path. Until 1.7 it
+    /// ran whatever was called `trasher`; Homebrew's is FFmpeg's, a test
+    /// program that corrupts files (SPEC D109). The ID still says trasher, so
+    /// a tool already added keeps its sharing.
+    static let moveToTrash = DefaultToolPreset(
+        id: "preset.trasher.trash",
+        name: "Move To Trash",
+        summary: "Move a file or folder to the macOS Trash instead of deleting it permanently.",
+        executablePath: "/usr/bin/trash",
+        argumentPattern: ["{path}"],
+        capability: .write,
+        category: .filesystem,
+        timeoutSeconds: 10,
+        outputLimitKB: 256,
+        // Absolute only: given an empty path, the command trashes the folder
+        // it runs in and reports success.
+        parameters: [
+            ToolParameter(
+                name: "path",
+                title: "Path",
+                description: "Absolute path of the file or folder to move to the Trash.",
+                kind: .string,
+                maximumLength: 4096,
+                stringFormat: "absolute-path"
+            )
+        ]
+    )
+
+    /// A saved Move To Trash that still runs a program found by the name
+    /// `trasher`, moved to macOS's command. Nil for every other tool. The
+    /// owner's name, summary, and limits stay. It asks first even if it was
+    /// relabeled read-only, because now it does move files.
+    static func repairedMoveToTrash(_ tool: ToolDefinition) -> ToolDefinition? {
+        guard tool.id == moveToTrash.toolID, tool.isUserDefined, tool.backend == .process,
+              tool.argumentPattern == moveToTrash.argumentPattern,
+              (tool.executablePath as NSString).lastPathComponent == "trasher" else {
+            return nil
+        }
+        return tool
+            .withCapability(tool.capability == .readOnly ? .write : tool.capability)
+            .withCommand(executablePath: moveToTrash.executablePath, parameters: moveToTrash.parameters ?? [])
     }
 
     private static var githubPresets: [DefaultToolPreset] {

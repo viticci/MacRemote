@@ -626,7 +626,7 @@ final class AppModel {
 
         let allToolIDs = Set(loadedTools.map(\.id)).union(catalogTools.map(\.id))
         var disabledToolIDs = persistedDisabledToolIDs.intersection(allToolIDs)
-        let invalidToolIDs = Set(toolLoadIssues.compactMap(\.toolID))
+        var invalidToolIDs = Set(toolLoadIssues.compactMap(\.toolID))
         let quarantinedToolIDs = Set(
             toolLoadIssues.filter(\.requiresQuarantine).compactMap(\.toolID)
         )
@@ -659,6 +659,18 @@ final class AppModel {
                 gitToolsNowAsking.append(tool.name)
                 return tool.withCapability(.write)
             }
+        }
+        // The Library's Move To Trash used to run any program called `trasher`,
+        // which on a Mac with FFmpeg corrupts files (SPEC D109). A saved copy
+        // moves to macOS's own command and keeps its id and sharing. The
+        // command is part of what an Always Allow covers, so it asks again.
+        var repairedMoveToTrash: String?
+        loadedTools = loadedTools.map { tool in
+            guard let repaired = DefaultToolPresetCatalog.repairedMoveToTrash(tool) else { return tool }
+            repairedMoveToTrash = repaired.name
+            // Its old program may be gone from this Mac; the new one is not.
+            invalidToolIDs.remove(repaired.id)
+            return repaired
         }
         // A Flexible Command that lost its argument rules (SPEC D88) keeps its
         // id, sharing, and command, and asks on every call: an Always Allow
@@ -801,8 +813,19 @@ final class AppModel {
         // A row written by hand may lack the permission stamp the app adds, and
         // gets a new one on every load. Saving here keeps the stamp, and with
         // it the row's fingerprint, the same from one launch to the next.
-        if adoptsExistingTools || !toolsChangedOutsideApp.isEmpty || !gitToolsNowAsking.isEmpty {
+        if adoptsExistingTools || !toolsChangedOutsideApp.isEmpty || !gitToolsNowAsking.isEmpty
+            || repairedMoveToTrash != nil {
             try? persistUserDefinedTools()
+        }
+        if let repairedMoveToTrash {
+            logs.insert(
+                AppLogEntry(
+                    date: Date(),
+                    level: .info,
+                    message: "\(repairedMoveToTrash) now uses the Trash command that comes with macOS. Before, it could run FFmpeg's trasher, which doesn't use the Trash."
+                ),
+                at: 0
+            )
         }
         if !gitToolsNowAsking.isEmpty {
             logs.insert(
