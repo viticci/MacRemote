@@ -141,10 +141,10 @@ what MacRemote offers under **Dynamic OAuth**:
   says ChatGPT then uses its stable redirect address,
   `https://chatgpt.com/connector_platform_oauth_redirect`. MacRemote sends the
   app back to whatever redirect address it registered.
-- **Tokens.** An access token lasts 15 minutes and a refresh token 24 hours by
+- **Tokens.** An access token lasts 15 minutes and a refresh token 30 days by
   default. Change both in **Settings → Security → Token lifetime**. Each
   refresh hands out a new refresh token with a fresh lifetime, so an app that
-  uses MacRemote at least once a day stays signed in. After a longer gap, sign
+  uses MacRemote at least once every 30 days stays signed in. After a longer gap, sign
   in again.
 
 MCP's 2026-07-28 revision deprecates DCR in favor of CIMD, with removal no

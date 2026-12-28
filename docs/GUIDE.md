@@ -177,7 +177,8 @@ General → Connect an App**:
 - **Single Header** for an app that can send one fixed `Authorization` header
   but cannot finish an OAuth sign-in. Generate, rotate, or delete the token in
   **Settings → Security → Single Header Token**. There is no connection
-  approval in this mode. Tool-call approvals still apply.
+  approval in this mode. Tool-call approvals still apply. **Apps** shows
+  [one card](#the-single-header-app) for whatever sends the token.
 
 MacRemote accepts one sign-in method at a time. Changing the method signs out
 every app that connected another way, and Settings says what was removed. A
@@ -471,8 +472,8 @@ window and in **Requests**.
   started.
 - Only a limited number of calls run at once. Extra calls get an immediate
   "server is busy, retry shortly" result.
-- A result too large to return directly is saved and returned as a download
-  link.
+- A result too large to return directly is saved. The app can read it from
+  MacRemote, up to 5 MB, or download it from a link.
 - If the public link drops while the local server is healthy, MacRemote
   reconnects it and shows a reconnecting status.
 
@@ -605,10 +606,14 @@ stops. MacRemote also makes these links for large results from commands and
 imported MCP servers. It never turns a link that a command prints into a
 MacRemote download link.
 
+An app that can't open the link can read the file with MCP's `resources/read`,
+using the link as the resource's address. That works for files up to 5 MB, only
+while the app is signed in, and counts as one of the 3 downloads.
+
 If your app reads structured replies, check `structuredContent.truncatedStdout`
 before parsing `stdout`, even when the command succeeded. When it is true,
-use `structuredContent.stdoutArtifact.uri` if present to download the saved
-output in place of the shortened text. If `complete` is false, the size limit
+use `structuredContent.stdoutArtifact.uri` if present to read or download the
+saved output in place of the shortened text. If `complete` is false, the size limit
 also cut the saved output. Check `reason` separately for a command that timed
 out or was stopped. If there is no link, check `reason` and `stderr` before
 deciding what to do. Repeating a command can repeat its changes.
@@ -624,8 +629,9 @@ LM Studio.
 
 In **Tools**, the column on the left lists command-line tool groups first and
 MCP servers below them. **Scan This Mac** reads the known config files of those
-apps. Each server has its own page, with **Import** until you add it, then
-**Refresh** and one sharing button for all of its tools.
+apps, and the extensions you installed in Claude Desktop. Each server has its
+own page, with **Import** until you add it, then **Refresh** and one sharing
+button for all of its tools.
 
 - A scan asks only servers that are already running. It does not start a
   server named in another app's config file. MacRemote starts such a server
@@ -642,6 +648,8 @@ apps. Each server has its own page, with **Import** until you add it, then
 - An import refuses a literal header that looks like a credential, such as
   `Authorization: Basic …`, a `Cookie`, or a long token, instead of saving it
   in plain text. Put the value in an environment variable.
+- An extension you turned off in Claude, or one that needs settings you typed
+  into Claude, is listed with the reason it can't be imported.
 - A scan lists only servers on this Mac. If another app uses a server on the
   internet, add that server to MacRemote yourself.
 - A server that requires its own sign-in shows **Sign In…**. MacRemote keeps
@@ -675,6 +683,17 @@ can read, then imports its tools, as **Import** does. The tools of a server on
 this Mac start Shared. Its page shows **Added by You**. To remove it, choose
 **Remove Server…** from the More menu on its page; its tools go too, unless
 another app lists the same server.
+
+#### Add a server from a link
+
+An app or a website that offers an MCP server can have a button that opens **Add
+MCP Server…** with everything filled in. The sheet says that a link filled it
+in. Nothing is saved or started until you choose **Add Server**, so check the
+command or the address first, and add it only if you trust where the link came
+from. The server's tools start Not Shared, even when it is on this Mac.
+
+If you make such an app, see [Add an MCP Server to MacRemote with a
+Link](ADD_SERVER_LINK.md).
 
 #### Servers on the internet
 
@@ -977,10 +996,10 @@ A card for a signed-in app has no label. Two states are marked:
 - **Sign-in expired**: it was approved once and its sign-in has lapsed. To bring
   it back, connect to MacRemote from that app again and approve it.
 
-By default, a sign-in lapses when an app doesn't use MacRemote for 24 hours. To
-keep apps signed in longer, choose **7 days** or **30 days** for **Refresh
-token** in **Settings → Security → Token lifetime**. It applies from each app's
-next sign-in or renewal.
+By default, a sign-in lapses when an app doesn't use MacRemote for 30 days. To
+make it shorter, choose **24 hours** or **7 days** for **Refresh token** in
+**Settings → Security → Token lifetime**. It applies from each app's next sign-in
+or renewal.
 
 **Sign Out…** on a card removes that app's registration, sign-ins, waiting
 requests, Always Allow rules, nickname, and sharing choices, and reports what it removed. **Settings →
@@ -994,3 +1013,18 @@ the other. An app that registered but was never approved does not appear under
 App icons are decoration. An icon is picked from the name the app gave itself
 and grants nothing. Artwork licenses are in
 [Resources/ConnectedAppIcons/THIRD-PARTY-NOTICES.md](../Resources/ConnectedAppIcons/THIRD-PARTY-NOTICES.md).
+
+#### The Single Header app
+
+While **Single Header** is the sign-in method, **Apps** shows one card, **Single
+Header App**, for whatever sends the token. It is there before the first
+request, so you can name it, choose its tools, and turn on **Always Allow** for
+the ones it may run without asking. This suits a Mac nobody sits at. Every app
+that sends the token shares this card, because MacRemote can't tell them apart.
+
+- **Sign Out…** on the card replaces the token, and removes the card's tool
+  choices and Always Allow rules. **Sign Out All Apps…** does too. Copy the new
+  token from **Settings → Security → Single Header Token** into the app to
+  connect it again.
+- **Rotate** in **Settings → Security** replaces the token and keeps the card's
+  choices.

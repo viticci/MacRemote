@@ -18,7 +18,7 @@ The [Guide](docs/GUIDE.md) explains everything else in detail.
 
 You need:
 
-- a Mac with macOS 26 or later, Apple silicon or Intel;
+- a Mac with macOS 15 or later, Apple silicon or Intel;
 - an AI app that can connect to a remote MCP server, such as ChatGPT or Claude.
 
 You do not need Xcode, Swift, Homebrew, Wrangler, or a Cloudflare account for
@@ -28,7 +28,7 @@ the fastest setup.
 
 1. Open [MacRemote's releases on
    GitHub](https://github.com/viticci/MacRemote/releases) and download
-   `MacRemote-1.7.1-macos-universal2.zip` from the latest release.
+   `MacRemote-1.8-macos-universal2.zip` from the latest release.
 2. Double-click the ZIP. **MacRemote** appears next to it.
 3. Drag **MacRemote** into your Applications folder.
 4. Open Applications and double-click **MacRemote**.
@@ -282,7 +282,8 @@ the apps you chose. Click it to change that; see
 - **Start Shared:** tools you make yourself with **New Tool…**, the Library's
   **Custom** tab, or **Duplicate**, including a Flexible Command you make this
   way; Fixed Command presets and bundles from the Library; the tools of an
-  MCP server on this Mac that you import or add yourself; and skills you create
+  MCP server on this Mac that you import or add yourself, unless a link filled
+  it in; and skills you create
   on the **Skills** page.
 - **Start Not Shared:** Flexible Commands (tools that pass any arguments to
   their program) from Library presets and bundles; tools found by a scan; the
@@ -430,9 +431,9 @@ cd MacRemote
 
 ### 2. Install requirements
 
-MacRemote needs:
+Building MacRemote needs:
 
-- macOS 26 or later;
+- macOS 26 or later (the app you build also runs on macOS 15);
 - Xcode Command Line Tools with the macOS 26.5 SDK and `/usr/bin/swift`.
 
 Public links need Cloudflare's `cloudflared` helper, but you do not install it
@@ -517,7 +518,7 @@ script/package_release.sh --local-signing --allow-dirty
 
 ## Publication status
 
-MacRemote 1.7.1 is a public release: a Developer ID signed and notarized app,
+MacRemote 1.8 is a public release: a Developer ID signed and notarized app,
 published on GitHub, under the [MIT License](LICENSE).
 
 It is not listed in the ChatGPT or Claude directories, and it has not been
