@@ -64,8 +64,14 @@ enum AppShape {
 
 extension View {
     /// Pages publish this on detail content so nested concentric shapes resolve.
+    /// Keep the check: without it the macOS 15 minimum picks the older
+    /// `containerShape`, which concentric shapes ignore, and cards turn square.
     func pageContainerShape() -> some View {
-        containerShape(.rect(cornerRadius: Radii.page))
+        if #available(macOS 26, *) {
+            return containerShape(.rect(cornerRadius: Radii.page))
+        } else {
+            return containerShape(RoundedRectangle(cornerRadius: Radii.page))
+        }
     }
 }
 
